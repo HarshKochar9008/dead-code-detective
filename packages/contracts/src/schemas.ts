@@ -1,7 +1,18 @@
 import { z } from "zod";
 
-const Key = z.string().regex(/^[0-9a-f]{12}$/);
-const Commit = z.string().regex(/^[0-9a-f]{40}$/);
+export const Key = z.string().regex(/^[0-9a-f]{12}$/);
+export type Key = z.infer<typeof Key>;
+
+export const Commit = z.string().regex(/^[0-9a-f]{40}$/);
+export type Commit = z.infer<typeof Commit>;
+
+export const Timestamp = z.iso.datetime();
+export type Timestamp = z.infer<typeof Timestamp>;
+
+/** Names a folder under `runs/`, so it must not be able to point anywhere else. */
+export const ShiftId = z.string().regex(/^(?!\.{1,2}$)[A-Za-z0-9._-]+$/);
+export type ShiftId = z.infer<typeof ShiftId>;
+
 const Line = z.int().positive();
 const Count = z.int().nonnegative();
 
@@ -111,8 +122,8 @@ export type GateStatus = z.infer<typeof GateStatus>;
 
 export const ActivityEvent = z.strictObject({
   id: z.string(),
-  ts: z.iso.datetime(),
-  shiftId: z.string(),
+  ts: Timestamp,
+  shiftId: ShiftId,
   repo: z.string().exactOptional(),
   agent: Agent,
   kind: z.string(),

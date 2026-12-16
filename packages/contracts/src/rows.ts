@@ -1,0 +1,88 @@
+import { z } from "zod";
+import {
+  AuditDecision,
+  Candidate,
+  Commit,
+  Confidence,
+  GateStatus,
+  Key,
+  Opinion,
+  Patch,
+  ReferenceReport,
+  ShiftId,
+  Timestamp,
+  ValidationReport,
+} from "./schemas.ts";
+
+export const FindingRow = z.strictObject({
+  ...Candidate.shape,
+  repo: z.string(),
+  commit: Commit,
+  codeHash: z.string(),
+  status: z.enum(["candidate", "dead", "kept"]),
+  confidence: Confidence.nullable(),
+  reasons: z.array(z.string()),
+  report: ReferenceReport.exactOptional(),
+  opinion: Opinion.exactOptional(),
+  unitKey: Key.exactOptional(),
+  updatedAt: Timestamp,
+});
+export type FindingRow = z.infer<typeof FindingRow>;
+
+export const UnitRow = z.strictObject({
+  key: Key,
+  repo: z.string(),
+  commit: Commit,
+  path: z.string(),
+  confidence: Confidence,
+  findingKeys: z.array(Key),
+  state: z.enum(["queued", "working", "parked-approval", "parked-blocked", "done"]),
+  outcome: z
+    .enum([
+      "pr-opened",
+      "kept",
+      "rejected",
+      "validation-failed",
+      "audit-refused",
+      "patch-refused",
+      "blocked",
+      "error",
+    ])
+    .exactOptional(),
+  reason: z.string().exactOptional(),
+  patch: Patch.exactOptional(),
+  validation: ValidationReport.exactOptional(),
+  audit: AuditDecision.exactOptional(),
+  updatedAt: Timestamp,
+});
+export type UnitRow = z.infer<typeof UnitRow>;
+
+export const PrRow = z.strictObject({
+  repo: z.string(),
+  number: z.int().positive(),
+  url: z.url(),
+  unitKey: Key,
+  branch: z.string(),
+  state: z.enum(["open", "closed", "merged"]),
+  draft: z.boolean(),
+  gate: GateStatus,
+  updatedAt: Timestamp,
+});
+export type PrRow = z.infer<typeof PrRow>;
+
+export const Shift = z.strictObject({
+  id: ShiftId,
+  repos: z.array(z.string()),
+  startedAt: Timestamp,
+  endsAt: Timestamp,
+  endedAt: Timestamp.nullable(),
+});
+export type Shift = z.infer<typeof Shift>;
+
+export const Command = z.strictObject({
+  id: z.int().positive(),
+  kind: z.enum(["start", "stop"]),
+  payload: z.record(z.string(), z.json()),
+  createdAt: Timestamp,
+});
+export type Command = z.infer<typeof Command>;

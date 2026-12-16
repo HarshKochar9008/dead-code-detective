@@ -9,7 +9,10 @@ export function findingKey(type: string, path: string, symbol: string): string {
   return shortHash(type, path, symbol);
 }
 
-/** Identifies one cleanup unit: all findings of one confidence level in one file. */
-export function unitKey(path: string, confidence: string): string {
-  return shortHash(path, confidence);
+/**
+ * Identifies one cleanup unit: all findings of one confidence level in one file, at one commit of one repository.
+ * Approvals are stored under this key, so an approval never covers another repository or later code.
+ */
+export function unitKey(scope: { repo: string; commit: string }, path: string, confidence: string): string {
+  return shortHash(scope.repo, scope.commit, path, confidence);
 }

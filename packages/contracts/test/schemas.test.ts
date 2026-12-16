@@ -6,13 +6,18 @@ import {
   AuditDecision,
   Candidate,
   CheckResult,
+  Command,
   Confidence,
+  FindingRow,
   FindingType,
   GateStatus,
   Opinion,
   Patch,
+  PrRow,
   Ref,
   ReferenceReport,
+  Shift,
+  UnitRow,
   ValidationReport,
   Verdict,
   findingKey,
@@ -50,9 +55,11 @@ const check: CheckResult = { name: "tests", status: "pass", tests: 0, ms: 0, tai
 
 const validation: ValidationReport = { ok: true, baseline: [check], after: [check] };
 
+const unit = unitKey({ repo: "owner/name", commit }, "src/a.ts", "high");
+
 const patch: Patch = {
-  unitKey: unitKey("src/a.ts", "high"),
-  branch: `dead-code/${unitKey("src/a.ts", "high")}-0123456`,
+  unitKey: unit,
+  branch: `dead-code/${unit}-0123456`,
   baseCommit: commit,
   commit,
   files: ["src/a.ts"],
@@ -77,6 +84,63 @@ const event: ActivityEvent = {
   threadId: "survey:owner/name",
 };
 
+const findingRow: FindingRow = {
+  ...candidate,
+  repo: "owner/name",
+  commit,
+  codeHash: "hash1",
+  status: "dead",
+  confidence: "high",
+  reasons: ["no references"],
+  report,
+  opinion,
+  unitKey: unit,
+  updatedAt: event.ts,
+};
+
+const unitRow: UnitRow = {
+  key: unit,
+  repo: "owner/name",
+  commit,
+  path: "src/a.ts",
+  confidence: "high",
+  findingKeys: [candidate.key],
+  state: "done",
+  outcome: "pr-opened",
+  reason: "all checks passed",
+  patch,
+  validation,
+  audit,
+  updatedAt: event.ts,
+};
+
+const prRow: PrRow = {
+  repo: "owner/name",
+  number: 1,
+  url: "https://github.com/owner/name/pull/1",
+  unitKey: unit,
+  branch: patch.branch,
+  state: "open",
+  draft: true,
+  gate: "pending",
+  updatedAt: event.ts,
+};
+
+const shift: Shift = {
+  id: "2026-12-17_night.1",
+  repos: ["owner/name"],
+  startedAt: event.ts,
+  endsAt: "2026-12-18T01:30:00.000Z",
+  endedAt: null,
+};
+
+const command: Command = {
+  id: 1,
+  kind: "start",
+  payload: { repos: ["owner/name"], options: { hours: 7, dry: null } },
+  createdAt: event.ts,
+};
+
 const enums: [string, z.ZodType, string[]][] = [
   [
     "FindingType",
@@ -99,6 +163,11 @@ const objects: [string, z.ZodType, object][] = [
   ["Patch", Patch, patch],
   ["AuditDecision", AuditDecision, audit],
   ["ActivityEvent", ActivityEvent, event],
+  ["FindingRow", FindingRow, findingRow],
+  ["UnitRow", UnitRow, unitRow],
+  ["PrRow", PrRow, prRow],
+  ["Shift", Shift, shift],
+  ["Command", Command, command],
 ];
 
 /** Where each problem was found, so a test fails if the value is rejected for some other reason. */
@@ -133,6 +202,8 @@ describe("field rules", () => {
   const badKeys = ["0123456789a", "0123456789abc", "0123456789AB", "0123456789ag", "0123456789ab\n"];
   const badCounts = [-1, 1.5];
   const badLines = [0, -1, 1.5];
+  const badShiftIds = ["", ".", "..", "../s1", "a/b", "a\\b", "a b", "s1\n", "s1\0", "é"];
+  const badTimes = ["2026-12-17T18:30:00", "2026-12-18T00:00:00+05:30", "yesterday"];
 
   const rules: [string, z.ZodType, object, string, unknown[]][] = [
     ["Ref", Ref, ref, "line", badLines],
@@ -154,6 +225,32 @@ describe("field rules", () => {
       "ts",
       ["2026-12-17T18:30:00", "2026-12-18T00:00:00+05:30", "2026-12-17", "2026-13-17T18:30:00Z", "yesterday"],
     ],
+    ["ActivityEvent", ActivityEvent, event, "shiftId", badShiftIds],
+    ["FindingRow", FindingRow, findingRow, "key", badKeys],
+    ["FindingRow", FindingRow, findingRow, "commit", badCommits],
+    ["FindingRow", FindingRow, findingRow, "line", badLines],
+    ["FindingRow", FindingRow, findingRow, "status", ["alive"]],
+    ["FindingRow", FindingRow, findingRow, "unitKey", badKeys],
+    ["FindingRow", FindingRow, findingRow, "updatedAt", badTimes],
+    ["UnitRow", UnitRow, unitRow, "key", badKeys],
+    ["UnitRow", UnitRow, unitRow, "commit", badCommits],
+    ["UnitRow", UnitRow, unitRow, "confidence", [null]],
+    ["UnitRow", UnitRow, unitRow, "state", ["parked"]],
+    ["UnitRow", UnitRow, unitRow, "outcome", ["merged"]],
+    ["UnitRow", UnitRow, unitRow, "updatedAt", badTimes],
+    ["PrRow", PrRow, prRow, "number", badLines],
+    ["PrRow", PrRow, prRow, "url", ["not a url"]],
+    ["PrRow", PrRow, prRow, "unitKey", badKeys],
+    ["PrRow", PrRow, prRow, "state", ["draft"]],
+    ["PrRow", PrRow, prRow, "updatedAt", badTimes],
+    ["Shift", Shift, shift, "id", badShiftIds],
+    ["Shift", Shift, shift, "startedAt", badTimes],
+    ["Shift", Shift, shift, "endsAt", badTimes],
+    ["Shift", Shift, shift, "endedAt", badTimes],
+    ["Command", Command, command, "id", badLines],
+    ["Command", Command, command, "kind", ["pause"]],
+    ["Command", Command, command, "payload", [null, [], "text"]],
+    ["Command", Command, command, "createdAt", badTimes],
   ];
 
   const cases = rules.flatMap(([name, schema, valid, field, values]) =>
@@ -176,6 +273,15 @@ describe("optional fields", () => {
     ["ActivityEvent", ActivityEvent, event, "repo"],
     ["ActivityEvent", ActivityEvent, event, "ref"],
     ["ActivityEvent", ActivityEvent, event, "threadId"],
+    ["FindingRow", FindingRow, findingRow, "line"],
+    ["FindingRow", FindingRow, findingRow, "report"],
+    ["FindingRow", FindingRow, findingRow, "opinion"],
+    ["FindingRow", FindingRow, findingRow, "unitKey"],
+    ["UnitRow", UnitRow, unitRow, "outcome"],
+    ["UnitRow", UnitRow, unitRow, "reason"],
+    ["UnitRow", UnitRow, unitRow, "patch"],
+    ["UnitRow", UnitRow, unitRow, "validation"],
+    ["UnitRow", UnitRow, unitRow, "audit"],
   ];
 
   it.each(optional)("%s may leave out a field but not set it to undefined", (_name, schema, valid, field) => {
