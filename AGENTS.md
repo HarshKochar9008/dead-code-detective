@@ -7,12 +7,16 @@ The plan is `docs/plan.md` and the design is `docs/design.md`. Work through one 
 ```sh
 npm ci --ignore-scripts   # install exactly what package-lock.json lists
 npm run typecheck         # sources and tests
-npm run lint              # no warnings allowed
+npm run lint              # no warnings allowed; includes SonarQube's rules
 npm test                  # all tests once
 npm run coverage          # tests, 80% thresholds, coverage/lcov.info
 ```
 
 Run typecheck, lint and coverage before calling a task done.
+
+Lint applies the recommended rules of `eslint-plugin-sonarjs` to every `.ts` file, so most SonarQube issues show up before a
+push. Fix what it reports in the code. Never disable a rule inline; if one is wrong for a whole class of files, turn it off for
+those files in `eslint.config.js` with a one-line reason.
 
 Node runs the `.ts` files directly by type stripping, so write relative imports with the `.ts` extension and use only
 erasable syntax (no `enum`, `namespace` or parameter properties). Do not add `tsx`, `ts-node` or a bundler to run them.

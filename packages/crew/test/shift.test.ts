@@ -1,3 +1,4 @@
+import { compareText } from "@dcd/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JobState, Jobs } from "../src/index.ts";
 import { CrewRunningError } from "../src/index.ts";
@@ -48,7 +49,8 @@ describe("a night with fakes", () => {
     expect(night.fakes.prs()).toHaveLength(3);
     expect(night.store.finding(repo, suspect("kept1").key)?.status).toBe("kept");
     const keys = night.store.units().map(({ key }) => key);
-    expect(night.store.findings({ status: "dead" }).map(({ unitKey }) => unitKey).sort()).toEqual(keys.sort());
+    const deadKeys = night.store.findings({ status: "dead" }).map(({ unitKey }) => unitKey ?? "");
+    expect(deadKeys.toSorted(compareText)).toEqual(keys.toSorted(compareText));
   });
 
   it("puts all findings of one confidence in one file into one unit, and starts it once all are investigated", async () => {
@@ -100,7 +102,7 @@ describe("a night with fakes", () => {
     expect(log).toContain("Opened draft pull request #1");
     expect(log).toContain("Waiting for a person to approve or reject");
     expect(log).not.toMatch(/undefined|\[object/);
-    expect(night.events().filter(({ shiftId }) => shiftId === shift?.id).length).toBe(log.trim().split("\n").length);
+    expect(night.events().filter(({ shiftId }) => shiftId === shift?.id)).toHaveLength(log.trim().split("\n").length);
   });
 
   it("only reports on a repository whose checks fail already", async () => {
@@ -211,7 +213,7 @@ describe("commands", () => {
       if (step === "cleanup.patch" && ++stops === 2) night.store.enqueueCommand("stop", {});
     };
     await night.run([...times(3), () => night.decide("approved"), ...times(3)], { onStep: stopInSecondPatch });
-    expect(Object.values(night.outcomes()).sort()).toEqual(["pr-opened", "queued"]);
+    expect(Object.values(night.outcomes()).map(String).sort(compareText)).toEqual(["pr-opened", "queued"]);
     expect(night.store.activeShift()).toBeUndefined();
   });
 
@@ -375,7 +377,7 @@ describe("the cap on open pull requests", () => {
     night.start(repo, other);
     const config = { maxOpenPrs: 1 };
     await night.run([() => night.decide("approved"), nothing], { config });
-    expect(night.fakes.prs().map((pr) => pr.repo).sort()).toEqual([repo, other]);
+    expect(night.fakes.prs().map((pr) => pr.repo).sort(compareText)).toEqual([repo, other]);
     expect(night.store.units({ state: "queued" })).toHaveLength(2);
 
     night.fakes.setPrState(other, 1, "merged");
@@ -683,6 +685,6 @@ describe("several repositories", () => {
     const jobs = night.events("step.started").filter(({ message }) => /^Started (baseline|references|patch)/.test(message));
     const turns = jobs.map((event) => event.repo);
     expect(turns).toEqual(Array.from({ length: turns.length / 2 }, () => [repo, other]).flat());
-    expect(turns.length).toBe(16);
+    expect(turns).toHaveLength(16);
   });
 });

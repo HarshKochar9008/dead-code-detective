@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { compareText } from "@dcd/contracts";
 import { type Store, openStore } from "@dcd/store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isRunning, main, pullPlug } from "../src/index.ts";
@@ -72,7 +73,7 @@ describe("npm run crew", () => {
     crew.child.kill("SIGTERM");
     expect(await crew.ended).toBe(0);
     expect(crew.output.text).toContain("Running with fakes: nothing here is real");
-    expect(readdirSync(dir).sort()).toEqual(["data-fakes", "runs-fakes"]);
+    expect(readdirSync(dir).sort(compareText)).toEqual(["data-fakes", "runs-fakes"]);
     expect(existsSync(join(dir, "data-fakes", "crew.lock"))).toBe(false);
     const steps = logText().match(/(?:Started|Finished) \w+/g);
     expect(steps).toEqual(["Started baseline", "Finished baseline", "Started scan", "Finished scan"]);

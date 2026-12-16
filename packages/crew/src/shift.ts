@@ -311,7 +311,9 @@ class Crew {
     return extendDeps(this.#deps, {
       watcher: this.#watcherFor(work, drain),
       delay: (ms) => this.#deps.delay(ms, drain.signal),
-      onUse: (kind) => void this.#store.countUse(this.#journal.shiftId(), kind),
+      onUse: (kind) => {
+        this.#store.countUse(this.#journal.shiftId(), kind);
+      },
       isStopping: () => drain.signal.aborted,
     });
   }

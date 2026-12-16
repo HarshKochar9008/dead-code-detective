@@ -443,7 +443,7 @@ describe("several processes at once", () => {
     expect(reports.filter(({ result }) => result.applied)).toHaveLength(1);
     expect(new Set(reports.map(({ result }) => result.current))).toEqual(new Set([store.decision("u1")]));
     const taken = reports.flatMap((report) => report.taken);
-    expect(taken.sort((a, b) => a - b)).toEqual(Array.from({ length: 60 }, (_, i) => i + 1));
+    expect(taken.toSorted((a, b) => a - b)).toEqual(Array.from({ length: 60 }, (_, i) => i + 1));
     expect(store.use("s1", "model")).toBe(150);
   });
 });

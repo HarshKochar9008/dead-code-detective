@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Candidate, findingKey } from "@dcd/contracts";
+import { Candidate, compareText, findingKey } from "@dcd/contracts";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { KnipError, findCandidates } from "../src/index.ts";
 import { fixtureRepo, removeRepos, repoWith } from "./helpers.ts";
@@ -40,7 +40,7 @@ describe("on the look-alikes fixture", () => {
   });
 
   it("sorts them and lists each once", () => {
-    expect(names(found)).toEqual([...new Set(names(found))].sort());
+    expect(names(found)).toEqual([...new Set(names(found))].sort(compareText));
   });
 });
 

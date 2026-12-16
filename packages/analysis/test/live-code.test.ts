@@ -130,6 +130,14 @@ describe("computed loads", () => {
     expect((await traceFoo({ "src/a.js": `${call};\n` })).dynamicReach).toBe(true);
   });
 
+  it("reads a long hostile glob quickly, up to its first wildcard", async () => {
+    const root = repoWith({ "a.js": `import.meta.glob("./plugins/${"*".repeat(150_000)}\\n");\n` });
+    const start = performance.now();
+    const { modules } = await openProject(root);
+    expect(performance.now() - start).toBeLessThan(3_000);
+    expect(modules.computed).toEqual([{ path: "a.js", start: 0, prefix: "./plugins/" }]);
+  });
+
   it("does not reach files when it loads from a package", async () => {
     const files = { "package.json": '{ "name": "t", "dependencies": { "dayjs": "1" } }', "a.js": "import(`dayjs/locale/${name}`);\n" };
     const root = repoWith({ ...LIB, ...files });

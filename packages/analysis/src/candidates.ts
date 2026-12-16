@@ -1,4 +1,4 @@
-import { type Candidate, type FindingType, findingKey } from "@dcd/contracts";
+import { type Candidate, type FindingType, compareText, findingKey } from "@dcd/contracts";
 import { type KnipItem, type KnipOptions, type KnipReport, knipReport } from "./knip.ts";
 
 type Issue = KnipReport["issues"][number];
@@ -18,11 +18,6 @@ function candidatesIn(issue: Issue): Candidate[] {
   ];
 }
 
-function compare(a: string, b: string): number {
-  if (a === b) return 0;
-  return a < b ? -1 : 1;
-}
-
 const sortText = ({ type, path, symbol }: Candidate) => `${type} ${path} ${symbol}`;
 
 /**
@@ -32,5 +27,5 @@ const sortText = ({ type, path, symbol }: Candidate) => `${type} ${path} ${symbo
 export async function findCandidates(root: string, options: KnipOptions = {}): Promise<Candidate[]> {
   const { issues } = await knipReport(root, options);
   const byKey = new Map(issues.flatMap(candidatesIn).map((candidate) => [candidate.key, candidate]));
-  return [...byKey.values()].sort((a, b) => compare(sortText(a), sortText(b)));
+  return [...byKey.values()].sort((a, b) => compareText(sortText(a), sortText(b)));
 }

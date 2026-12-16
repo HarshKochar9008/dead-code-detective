@@ -109,7 +109,7 @@ export async function openJobs(dir: string, options: JobsOptions = {}): Promise<
     // A job that is under way, or was killed, is stored as failed.
     const records = [...(await store.list("waiting")), ...(await store.list("failed"))];
     return records
-      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+      .toSorted((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
       .flatMap(({ run, input, workflowId, metadata }) => {
         const threadId = metadata?.threadId;
         const state = stateOf(run);
@@ -121,9 +121,10 @@ export async function openJobs(dir: string, options: JobsOptions = {}): Promise<
 
   async function run({ workflow, input, app, wake = false, ...runOptions }: Job): Promise<JobState> {
     const { threadId, drain } = runOptions;
+    let waited = 0;
     // The state is read again before every attempt: whoever held the claim may have finished the job meanwhile, and
     // calling Omega on a finished job would run all of it again.
-    for (let waited = 0; canRun(await state(threadId), wake); waited += retryMs) {
+    while (canRun(await state(threadId), wake)) {
       try {
         await app.runWorkflow(workflow, input, { ...runOptions, checkpointer });
         break;
@@ -134,6 +135,7 @@ export async function openJobs(dir: string, options: JobsOptions = {}): Promise<
         }
         await realDelay(retryMs, drain);
         if (drain?.aborted) break;
+        waited += retryMs;
       }
     }
     return state(threadId);

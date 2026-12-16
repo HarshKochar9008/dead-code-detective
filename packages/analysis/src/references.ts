@@ -209,11 +209,12 @@ function traceDependency(project: Project, { path, symbol }: Candidate): Evidenc
   const declared = findDeclared(repo, path, symbol);
   const uses = modules.uses.filter((use) => importsPackage(declared, use) && isInScope(repo, declared, use.path));
   const loads = modules.computed.filter((load) => canLoadPackage(load, symbol) && isInScope(repo, declared, load.path));
+  const name = word(namesOf(repo, declared), String.raw`[\p{ID_Continue}@$-]`).source;
   return {
     uses,
     mentions: findMentions(project, {
       // `@scope/name` does not mention `name`, but `node_modules/name` does.
-      pattern: new RegExp(String.raw`(?<!@[\w.-]+/)${word(namesOf(repo, declared), String.raw`[\p{ID_Continue}@$-]`).source}`, "gu"),
+      pattern: new RegExp(String.raw`(?<!@[\w.-]+/)${name}`, "gu"),
       skip: (place) =>
         (place.path === declared.place.path && place.start === declared.place.start + 1) ||
         !isInScope(repo, declared, place.path),

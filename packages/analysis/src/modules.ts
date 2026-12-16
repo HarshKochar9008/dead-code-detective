@@ -39,6 +39,7 @@ const UNKNOWN: Fixed = { text: "", complete: false };
 const THIS_FOLDER = /^(?:__dirname|import\.meta\.dirname)$/;
 const LOADERS = /^(?:require|require\.resolve|module\.require|import\.meta\.resolve)$/;
 const GLOB_LOADER = /^import\.meta\.glob(?:Eager)?$/;
+const GLOB_SYNTAX = /[!()*?[\]{}]/;
 const JOINS = /^(?:path\.|posix\.)?(?:join|resolve)$/;
 
 function concat(parts: Iterable<Fixed>): Fixed {
@@ -84,7 +85,7 @@ function globPrefixes(argument: ts.Expression): string[] {
   return patterns
     .map((pattern) => (ts.isStringLiteralLike(pattern) ? pattern.text : ""))
     .filter((pattern) => !pattern.startsWith("!"))
-    .map((pattern) => pattern.replace(/[!()*?[\]{}].*$/, ""));
+    .map((pattern) => pattern.split(GLOB_SYNTAX, 1)[0] ?? "");
 }
 
 /** The text of a plain callee such as `a.b`. A long chain of calls is none, and reading it would be slow. */

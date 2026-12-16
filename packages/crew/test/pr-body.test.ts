@@ -49,9 +49,10 @@ function outsideFences(body: string): string {
   const outside: string[] = [];
   for (const line of body.split("\n")) {
     const [ticks = ""] = /^`{3,}/.exec(line) ?? [];
-    if (fence === "" && ticks) fence = ticks;
-    else if (fence !== "" && line === fence) fence = "";
-    else if (fence === "") outside.push(line);
+    if (fence) {
+      if (line === fence) fence = "";
+    } else if (ticks) fence = ticks;
+    else outside.push(line);
   }
   expect(fence).toBe("");
   return outside.join("\n");

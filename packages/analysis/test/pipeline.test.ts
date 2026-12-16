@@ -16,7 +16,8 @@ async function verdicts(root: string): Promise<Record<string, string[]>> {
     const report = await traceReferences(root, candidate);
     const verdict: Verdict = score(report, candidate, agrees, { hasTests: true });
     const name = candidate.type === "unused-file" ? candidate.path : `${candidate.path} ${candidate.symbol}`;
-    (found[verdict.confidence ?? "kept"] ??= []).push(name);
+    const group = verdict.confidence ?? "kept";
+    found[group] = [...(found[group] ?? []), name];
   }
   return found;
 }

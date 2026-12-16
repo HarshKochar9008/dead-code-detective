@@ -72,7 +72,8 @@ function patchText({ files, added, removed }: Patch, { symbols }: Work): string 
 
 function validationText({ ok, after }: ValidationReport, { subject }: Work): string {
   const checks = after.map(({ name, status, tests }) => {
-    return `${name} ${status}${tests === undefined ? "" : ` (${count(tests, "test")})`}`;
+    const amount = tests === undefined ? "" : ` (${count(tests, "test")})`;
+    return `${name} ${status}${amount}`;
   });
   return `With the change to ${subject} the checks are ${ok ? "as good as" : "worse than"} before${because(checks)}`;
 }

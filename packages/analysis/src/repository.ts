@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { type Stats, lstatSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
+import { compareText } from "@dcd/contracts";
 import { z } from "zod";
 import { runCommand } from "./process.ts";
 
@@ -9,11 +10,12 @@ const GIT_TIMEOUT_MS = 60_000;
 const MAX_TEXT_BYTES = 1024 * 1024;
 const CODE = /\.[cm]?[jt]sx?$/;
 const CODE_ENDING = /(?:\.d)?\.[cm]?[jt]sx?$/;
-const TEST_FILE = /(?:^|\/)(?:tests?|__tests__|__mocks__|e2e|cypress)\/|\.(?:test|spec|e2e|cy)\.[cm]?[jt]sx?$/;
+const TEST_DIR = /(?:^|\/)(?:tests?|__tests__|__mocks__|e2e|cypress)\//;
+const TEST_ENDING = /\.(?:test|spec|e2e|cy)\.[cm]?[jt]sx?$/;
 const BUILD_DIR = /^(?:dist|build|lib|out|output|esm|cjs|es|umd|types)\//;
 
 export const isCode = (path: string) => CODE.test(path);
-export const isTestFile = (path: string) => TEST_FILE.test(path);
+export const isTestFile = (path: string) => TEST_DIR.test(path) || TEST_ENDING.test(path);
 export const withoutEnding = (path: string) => path.replace(CODE_ENDING, "");
 export const escapeRegExp = (literal: string) => literal.replace(/[$()*+./?[\\\]^{|}]/g, String.raw`\$&`);
 
@@ -84,7 +86,7 @@ export async function listTracked(root: string): Promise<Listing> {
     files.push(path);
     hash.update(`${path}\0${stats.size}\0${stats.mtimeMs}\0${stats.ino}\0`);
   }
-  return { files: files.sort(), fingerprint: hash.digest("hex") };
+  return { files: files.toSorted(compareText), fingerprint: hash.digest("hex") };
 }
 
 /** The tracked files of a checked-out repository, and how its package manifests point at them. */
