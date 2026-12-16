@@ -68,7 +68,10 @@ function refusal({ save }: Deps, { input: unit }: Context, confidence: Confidenc
 }
 
 async function makePatch(d: Deps, { input, attempt }: Context, commit: string): Promise<Patch> {
-  const patch = await attempt(() => d.patch({ ...input, commit }));
+  const patch = await attempt(() => {
+    d.onUse?.("tirion");
+    return d.patch({ ...input, commit });
+  });
   if (patch.vortex === "issues") throw new RefusedError("Tirion's SonarQube check found issues in the change");
   return patch;
 }
@@ -128,11 +131,13 @@ const awaitApproval: CleanupStep = (d, { input, park }) => {
   return decision === "approved" ? {} : { ending: { outcome: "rejected", reason: "A person rejected this change" } };
 };
 
-const freshness: CleanupStep = async (d, { input: unit, state, attempt }) => {
+/** Traces every finding again at the new head of main, and gives the new evidence or why the code is kept. */
+async function recheck(
+  d: Deps,
+  { input: unit, state, attempt }: Context,
+  head: string,
+): Promise<{ evidence: Evidence[] } | { ending: Ending }> {
   const { repo, findings } = unit;
-  const head = await attempt(() => d.headOfMain(repo));
-  if (head === unit.commit) return {};
-
   const survey = d.save.survey(repo, head) ?? d.save.survey(repo, unit.commit);
   if (survey?.reportOnly) return kept(REPORT_ONLY);
   const at = { repo, commit: head, hasTests: survey?.hasTests ?? false };
@@ -142,7 +147,15 @@ const freshness: CleanupStep = async (d, { input: unit, state, attempt }) => {
     evidence.push(await traceAgain(d, attempt, at, finding, earlier?.opinion ?? null));
   }
   const weak = weakness(unit, evidence);
-  return weak ? kept(`Main moved, and ${weak}`) : { evidence, movedTo: head };
+  return weak ? kept(`Main moved, and ${weak}`) : { evidence };
+}
+
+const freshness: CleanupStep = async (d, context) => {
+  const { input: unit, attempt } = context;
+  const head = await attempt(() => d.headOfMain(unit.repo));
+  if (head === unit.commit) return {};
+  const checked = await recheck(d, context, head);
+  return "ending" in checked ? checked : { ...checked, movedTo: head };
 };
 
 const repatch: CleanupStep = async (d, context) => {
@@ -166,9 +179,22 @@ function savePr(
   d.save.upsertPr({ ...pr, repo: input.repo, unitKey: input.key, branch, updatedAt: d.now().toISOString() });
 }
 
+/** The unit may have waited since its freshness check, so main is looked at once more. */
+async function staleness(d: Deps, context: Context): Promise<Ending | undefined> {
+  const { input: unit, state, attempt } = context;
+  const head = await attempt(() => d.headOfMain(unit.repo));
+  if (head === (state.movedTo ?? unit.commit)) return undefined;
+  const checked = await recheck(d, context, head);
+  return "ending" in checked ? checked.ending : undefined;
+}
+
 const openPr: CleanupStep = async (d, context) => {
   const { input: unit, state, attempt } = context;
   const reviewed = need(state, "patch");
+  // One that is there already was opened by this step before it was interrupted, so it is adopted wherever main is now.
+  const earlier = await attempt(() => d.findPr(unit.repo, reviewed.branch));
+  const ending = earlier ? undefined : await staleness(d, context);
+  if (ending) return { ending };
   const body = prBody({
     unit,
     evidence: need(state, "evidence"),
@@ -176,7 +202,7 @@ const openPr: CleanupStep = async (d, context) => {
     validation: need(state, "validation"),
     audit: need(state, "audit"),
   });
-  const pr = await attempt(() => d.openPr(unit.repo, reviewed, body));
+  const pr = earlier ?? (await attempt(() => d.openPr(unit.repo, reviewed, body)));
   const isOpen = pr.state === "open";
   savePr(d, context, { ...pr, draft: true, gate: isOpen ? "pending" : "not-analysed" });
   if (isOpen) return { pr };
@@ -187,7 +213,7 @@ async function awaitGate(d: Deps, { input: { repo }, attempt, park }: Context, n
   for (let waited = 0; ; waited += GATE_POLL_MS) {
     const gate = await attempt(() => d.gate(repo, number));
     if (gate !== "pending") return gate;
-    if (waited >= GATE_WAIT_MS) break;
+    if (waited >= GATE_WAIT_MS || d.isStopping?.()) break;
     await d.delay(GATE_POLL_MS);
   }
   park("blocked", `SonarQube has no result for pull request #${number} yet`);
@@ -261,7 +287,7 @@ const FRESH: readonly StepName[] = ["freshness", "repatch", "revalidate"];
 const PUBLISH: readonly StepName[] = ["open_pr", "confirm_gate"];
 
 const ORDER: Record<Confidence, readonly StepName[]> = {
-  high: [...REVIEW, ...PUBLISH],
+  high: [...REVIEW, ...FRESH, ...PUBLISH],
   medium: [...REVIEW, "await_approval", ...FRESH, ...PUBLISH],
   low: ["await_approval", ...REVIEW, ...FRESH, ...PUBLISH],
 };

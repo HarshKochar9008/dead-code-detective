@@ -1,7 +1,7 @@
 # Dead Code Detective
 
-**Status: under construction.** Today this repository holds the design, the plan and the first small package. There is no
-crew, API or dashboard to run yet.
+**Status: under construction.** The crew runs its whole night with fakes, and survives being killed at any step. Its real
+analysis, Tirion, GitHub and SonarQube parts, the API and the dashboard are not built yet.
 
 ## What it will do
 
@@ -23,6 +23,22 @@ npm run lint
 npm test
 npm run coverage
 ```
+
+## Try pulling the plug
+
+Until the real parts exist, the crew starts only with fakes. It then changes nothing outside `data-fakes/` and
+`runs-fakes/`, and every message in its log is marked `[fake]`.
+
+```sh
+npm run crew -- --fakes             # in one terminal
+npm run demo:pull-plug -- --fakes   # in another: sends SIGKILL in the middle of a step
+npm run crew -- --fakes             # goes on at that step, and logs how long it was down
+```
+
+Between two steps the script waits for the next one to start, and gives up after 10 seconds.
+
+By hand, `kill -9` with the process number in `data-fakes/crew.lock` does the same. Ctrl+C instead lets the current step
+finish first; a second Ctrl+C does not wait. The log is in `runs-fakes/<shift>/log.txt`.
 
 ## SonarQube
 

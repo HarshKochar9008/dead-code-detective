@@ -264,9 +264,9 @@ Steps, in order. Every tool has `annotations: { idempotent: true }`:
 
 - survey: `baseline`, `scan`, `record`
 - investigate: `references`, `opinion` (agent), `check_opinion`, `score`, `record`
-- cleanup high: `patch`, `validate`, `audit` (agent), `check_audit`, `open_pr`, `confirm_gate`, `record`
-- cleanup medium: as high, with `await_approval`, `freshness` between `check_audit` and `open_pr`
-- cleanup low: `await_approval` first, then as high, with `freshness` before `open_pr`
+- cleanup high: `patch`, `validate`, `audit` (agent), `check_audit`, `freshness`, `repatch`, `revalidate`, `open_pr`, `confirm_gate`, `record`
+- cleanup medium: as high, with `await_approval` between `check_audit` and `freshness`
+- cleanup low: `await_approval` first, then as high
 - A failed validation, refused audit or rejection goes straight to `record` with the reason.
 
 - [ ] **Step 1:** Failing tests with fakes and `scriptedModel` from `@future-agi/omega-core/testing`:
@@ -307,7 +307,7 @@ for new commits, PR state and gates every 10 minutes, and emit an `idle` event e
   - 11 units, cap 10: the eleventh waits, and is picked up when a PR closes
   - Same commit, next shift: nothing repeats. New commit: new survey. Suppressed finding with unchanged code: not reported
 - [ ] **Step 2:** Implement. Heartbeat every 15 s. `demo:pull-plug` reads the crew's pid from the lock file, prints the running step, and
-  sends SIGKILL; it refuses if no step is running.
+  sends SIGKILL; if no step is running it waits up to 10 s for the next one, then refuses.
 - [ ] **Step 3:** `npm test`, then by hand: start the crew with fakes, `npm run demo:pull-plug`, `npm run crew`. Expected: the log shows the gap and
   the resume. Commit and push. Gate green.
 

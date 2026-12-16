@@ -57,14 +57,19 @@ export interface Integrations {
   baseline(repo: string, commit: string): Promise<CheckResult[]>;
   patch(unit: Unit): Promise<Patch>;
   validate(repo: string, patch: Patch): Promise<ValidationReport>;
+  /** The pull request that this branch has, also one that was closed or merged. */
+  findPr(repo: string, branch: string): Promise<PullRequest | undefined>;
   /** Opens a draft, or gives the pull request that the patch's branch already has. */
   openPr(repo: string, patch: Patch, body: string): Promise<PullRequest>;
+  /** What became of a pull request, which a person may have closed or merged. */
+  pullRequest(repo: string, number: number): Promise<PullRequest>;
   gate(repo: string, number: number): Promise<GateStatus>;
   markReady(repo: string, number: number): Promise<void>;
   headOfMain(repo: string): Promise<string>;
   decision(unitKey: string): Decision | undefined;
   now(): Date;
-  delay(ms: number): Promise<void>;
+  /** Waits this long, or until the signal aborts. Being cut short is not an error. */
+  delay(ms: number, signal?: AbortSignal): Promise<void>;
   /** Called inside each step before it does anything. */
   onStep?(workflow: string, step: string): Promise<void>;
   save: Store;

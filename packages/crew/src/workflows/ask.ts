@@ -30,6 +30,7 @@ export async function ask(d: Deps, who: keyof Deps["agents"], prompt: string): P
   const agent = d.agents[who];
   // The caller counts and spaces the attempts, so Omega must not add its own.
   const app = createOmega({ agents: [agent], providers: d.providers, askAgents: false, modelRetry: false });
+  d.onUse?.("model");
   try {
     const { content } = await app.run(agent.spec.id, prompt);
     return typeof content === "string" ? content : JSON.stringify(content);

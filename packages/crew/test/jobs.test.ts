@@ -189,6 +189,39 @@ describe("a failed job", () => {
   });
 });
 
+describe("unfinished jobs", () => {
+  const listed = async () => (await jobs.unfinished()).map(({ state, nextStep }) => [state, nextStep]);
+
+  it("are listed with the workflow, the input and the step they stand at", async () => {
+    await child({ hangIn: "two" });
+    expect(await jobs.unfinished()).toEqual([
+      {
+        threadId,
+        workflowId: "three-tools",
+        input: { unit: "u1" },
+        state: "interrupted",
+        nextStep: "two",
+      },
+    ]);
+    await child();
+    expect(await jobs.unfinished()).toEqual([]);
+  });
+
+  it.each<[string, ChildScript, string[]]>([
+    ["paused", { drainIn: "one" }, ["paused", "two"]],
+    ["parked", { parkAs: "approval" }, ["parked-approval", "two"]],
+    ["blocked", { parkAs: "blocked" }, ["parked-blocked", "two"]],
+  ])("include a %s one", async (_kind, script, expected) => {
+    await child(script);
+    expect(await listed()).toEqual([expected]);
+  });
+
+  it("leave out one that failed", async () => {
+    await child({ failIn: "two" });
+    expect(await listed()).toEqual([]);
+  });
+});
+
 describe("a claim left by a process killed at the first checkpoint after a wake", () => {
   const wakes: [string, ChildScript, ChildScript][] = [
     ["parked", { parkAs: "approval" }, { parkAs: "approval", wake: true }],
@@ -208,6 +241,17 @@ describe("a claim left by a process killed at the first checkpoint after a wake"
     expect(elapsed).toBeLessThan(20_000);
     expect(calls()).toEqual([...before, "two", "three"]);
     expect(calls().filter((name) => name !== "two")).toEqual(["one", "three"]);
+  });
+
+  it("is not waited for once the job is drained", async () => {
+    await child({ drainIn: "one" });
+    await child({ killOn: "workflow.checkpointed" });
+    const drain = new AbortController();
+    const start = performance.now();
+    const running = jobs.run({ ...threeToolJob(dir), drain: drain.signal });
+    setTimeout(() => drain.abort(), 200);
+    expect(await running).toBe("paused");
+    expect(performance.now() - start).toBeLessThan(1_500);
   });
 
   it("ends in an error that names the job when it outlasts the retries", async () => {

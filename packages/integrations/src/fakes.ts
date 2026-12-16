@@ -133,6 +133,11 @@ export class Fakes implements Integrations {
     this.#update((state) => (state.main = commit));
   }
 
+  /** What a person does to a pull request on GitHub. */
+  setPrState(repo: string, number: number, state: PullRequest["state"]): void {
+    this.#changePr(repo, number, (pr) => (pr.state = state));
+  }
+
   calls(name?: string): FakeCall[] {
     if (!existsSync(this.#callsFile)) return [];
     const lines = readFileSync(this.#callsFile, "utf8").trim().split("\n");
@@ -219,10 +224,25 @@ export class Fakes implements Integrations {
     return this.call("validate", [repo, commit], () => ({ ok, baseline, after }));
   }
 
+  findPr(repo: string, branch: string): Promise<PullRequest | undefined> {
+    return this.call("findPr", [repo, branch], () => {
+      const pr = this.#prOf(repo, branch);
+      return pr && { number: pr.number, url: pr.url, state: pr.state };
+    });
+  }
+
   openPr(repo: string, { branch }: Patch, body: string): Promise<PullRequest> {
     return this.call("openPr", [repo, branch], () => {
-      const { number, url, state } = this.#findPr(repo, branch) ?? this.#createPr(repo, branch, body);
+      const { number, url, state } = this.#prOf(repo, branch) ?? this.#createPr(repo, branch, body);
       return { number, url, state };
+    });
+  }
+
+  pullRequest(repo: string, number: number): Promise<PullRequest> {
+    return this.call("pullRequest", [repo, String(number)], () => {
+      const pr = this.prs().find((each) => each.repo === repo && each.number === number);
+      if (!pr) throw new Error(`${repo} has no pull request #${number}`);
+      return { number, url: pr.url, state: pr.state };
     });
   }
 
@@ -235,10 +255,7 @@ export class Fakes implements Integrations {
 
   async markReady(repo: string, number: number): Promise<void> {
     await this.call("markReady", [repo, String(number)], () =>
-      this.#update(({ prs }) => {
-        const pr = prs.find((each) => each.repo === repo && each.number === number);
-        if (pr) pr.draft = false;
-      }),
+      this.#changePr(repo, number, (pr) => (pr.draft = false)),
     );
   }
 
@@ -261,8 +278,12 @@ export class Fakes implements Integrations {
     );
   }
 
-  #findPr(repo: string, branch: string): FakePr | undefined {
+  #prOf(repo: string, branch: string): FakePr | undefined {
     return this.prs().find((pr) => pr.repo === repo && pr.branch === branch);
+  }
+
+  #changePr(repo: string, number: number, change: (pr: FakePr) => void): void {
+    this.#update(({ prs }) => prs.filter((pr) => pr.repo === repo && pr.number === number).forEach(change));
   }
 
   #createPr(repo: string, branch: string, body: string): FakePr {

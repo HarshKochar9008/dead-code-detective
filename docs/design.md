@@ -114,7 +114,7 @@ limit of 64 supersteps. [Call]
     1. Survey (once per repository and commit):  baseline checks -> scan -> candidates
     2. Investigate (once per finding):           trace references -> investigate -> verdict or "kept", with reason
     3. Clean up (once per cleanup unit):
-         high    patch -> validate -> audit -> open PR -> confirm gate
+         high    patch -> validate -> audit -> freshness check -> open PR -> confirm gate
          medium  patch -> validate -> audit -> wait for approval -> freshness check -> open PR -> confirm gate
          low     wait for approval -> patch -> validate -> audit -> freshness check -> open PR -> confirm gate
 
@@ -125,6 +125,8 @@ A unit waiting for approval parks and the crew moves on. The unattended run neve
 
 **Freshness check.** If the target's main branch has moved since validation, the crew traces references, patches and
 validates again on the new commit before opening the PR. If the code is now in use, the unit is marked "kept".
+Right before opening, if the branch has no PR yet and main has moved again, every finding is traced and scored once more,
+and the PR opens unchanged only if all still hold; otherwise the unit is marked "kept".
 
 **Baseline.** A check that already fails on the untouched commit makes that repository report-only: findings, no PRs.
 A check that does not exist (no lint script, say) is recorded as "not available". No tests at all caps findings at medium.

@@ -122,7 +122,7 @@ async function attempt<T>(
   throw new BlockedError(reason);
 }
 
-function contextFor<Input, State>(d: Deps, spec: JobSpec<Input, State>, rawArguments: unknown) {
+function contextFor<Input, State>(d: Deps, spec: JobSpec<Input, State>, step: string, rawArguments: unknown) {
   const { input, nodes } = StepArguments.parse(rawArguments);
   const outputs = spec.steps.flatMap(([name]) => (name in nodes ? [FinishedNode.parse(nodes[name]).content] : []));
   const ending = outputs.at(-1)?.ending;
@@ -136,7 +136,10 @@ function contextFor<Input, State>(d: Deps, spec: JobSpec<Input, State>, rawArgum
     try {
       park(kind, reason);
     } catch (error) {
-      if (isWorkflowInterrupt(error)) spec.onStatus?.({ ...known, status: `parked-${kind}`, reason });
+      if (isWorkflowInterrupt(error)) {
+        spec.onStatus?.({ ...known, status: `parked-${kind}`, reason });
+        d.watcher?.parked(step, kind, reason);
+      }
       throw error;
     }
   }
@@ -157,6 +160,7 @@ function contextFor<Input, State>(d: Deps, spec: JobSpec<Input, State>, rawArgum
 export function defineJob<Input, State>(d: Deps, spec: JobSpec<Input, State>): OmegaWorkflow {
   const step = (
     name: string,
+    next: string | undefined,
     run: (context: StepContext<Input, State>) => Promise<JsonObject>,
     onEnding: (ending: Ending) => JsonObject,
   ) =>
@@ -167,18 +171,24 @@ export function defineJob<Input, State>(d: Deps, spec: JobSpec<Input, State>): O
         description: `Step ${name} of ${spec.kind}`,
         inputSchema: { type: "object" },
         annotations: { idempotent: true },
-        execute: (rawArguments: JsonObject) =>
-          caught(async () => {
+        execute: async (rawArguments: JsonObject) => {
+          d.watcher?.started(name);
+          const output = await caught(async () => {
             await d.onStep?.(spec.kind, name);
-            return run(contextFor(d, spec, rawArguments));
-          }, onEnding),
+            return run(contextFor(d, spec, name, rawArguments));
+          }, onEnding);
+          d.watcher?.finished(name, output, "ending" in output ? "record" : next);
+          return output;
+        },
       }),
       { arguments: { input: "{{input}}", nodes: "{{nodes}}" } },
     );
 
-  const steps = spec.steps.map(([name, run]) =>
+  const names = spec.steps.map(([name]) => name);
+  const steps = spec.steps.map(([name, run], i) =>
     step(
       name,
+      names[i + 1] ?? "record",
       async (context) => {
         const { ending, ...data } = await run(context);
         return Json.parse({ data, ...(ending && { ending }) });
@@ -186,7 +196,6 @@ export function defineJob<Input, State>(d: Deps, spec: JobSpec<Input, State>): O
       (ending) => ({ data: {}, ending }),
     ),
   );
-  const names = spec.steps.map(([name]) => name);
   const edges = names.flatMap((name, i) => {
     const path = "output.content.ending";
     const next = names[i + 1];
@@ -205,6 +214,7 @@ export function defineJob<Input, State>(d: Deps, spec: JobSpec<Input, State>): O
       ...steps,
       step(
         "record",
+        undefined,
         async (context) => spec.record(context),
         (ending) => ending,
       ),

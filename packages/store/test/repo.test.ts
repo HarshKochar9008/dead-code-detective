@@ -255,6 +255,8 @@ describe("decisions", () => {
     expect(store.decide("u1", "approved", time)).toEqual({ applied: true, current: "approved" });
     expect(secondTab.decide("u1", "rejected", time)).toEqual({ applied: false, current: "approved" });
     expect(secondTab.decision("u1")).toBe("approved");
+    expect(store.decidedAt("u1")).toBe(time);
+    expect(store.decidedAt("u3")).toBeUndefined();
     expect(store.decide("u2", "rejected", time)).toEqual({ applied: true, current: "rejected" });
     secondTab.close();
   });
@@ -347,6 +349,54 @@ describe("events", () => {
     expect(rest.map((row) => row.event.id)).toEqual(["e2", "e3"]);
     expect(store.eventsAfter(first?.seq ?? 0, 1)).toEqual(rest.slice(0, 1));
     expect(store.eventsAfter(rest[1]?.seq ?? 0, 10)).toEqual([]);
+  });
+});
+
+describe("looking up events", () => {
+  const step = (id: string, kind: string, extra: Partial<ActivityEvent> = {}) => ({ ...event(id), kind, ...extra });
+
+  it("finds one by its id", () => {
+    store.appendEvent(event("e1"));
+    expect(store.event("e1")).toEqual(event("e1"));
+    expect(store.event("e2")).toBeUndefined();
+  });
+
+  it("finds the newest of some kinds, for one repository or thread", () => {
+    store.appendEvent(step("e1", "a", { repo: "owner/a", threadId: "t1" }));
+    store.appendEvent(step("e2", "b", { repo: "owner/b", threadId: "t1" }));
+    store.appendEvent(step("e3", "c"));
+    expect(store.lastEvent(["a", "b"])?.event.id).toBe("e2");
+    expect(store.lastEvent(["a", "b"], { repo: "owner/a" })).toMatchObject({ seq: 1, event: { id: "e1" } });
+    expect(store.lastEvent(["a"], { threadId: "t1" })?.event.id).toBe("e1");
+    expect(store.lastEvent(["a"], { threadId: "t2" })).toBeUndefined();
+  });
+});
+
+describe("heads", () => {
+  it("remembers the newest commit of each repository and when it was seen", () => {
+    expect(store.head("owner/a")).toBeUndefined();
+    store.setHead("owner/a", commit, time);
+    store.setHead("owner/a", "f".repeat(40), later);
+    expect(store.head("owner/a")).toEqual({ commit: "f".repeat(40), checkedAt: later });
+    expect(store.head("owner/b")).toBeUndefined();
+    expect(() => store.setHead("owner/a", "main", later)).toThrow();
+  });
+});
+
+describe("a transaction", () => {
+  it("keeps all of its writes or none, so a command is never taken without its effect", () => {
+    store.enqueueCommand("start", {});
+    const work = (fail: boolean) => () => {
+      const command = store.takeCommand();
+      store.createShift(shift("s1"));
+      if (fail) throw new Error("stopped half-way");
+      return command?.kind;
+    };
+    expect(() => store.transaction(work(true))).toThrow("half-way");
+    expect(store.shifts()).toEqual([]);
+    expect(store.transaction(work(false))).toBe("start");
+    expect(store.takeCommand()).toBeUndefined();
+    expect(store.shift("s1")).toBeDefined();
   });
 });
 

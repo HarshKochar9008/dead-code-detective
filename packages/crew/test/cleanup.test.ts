@@ -1,4 +1,5 @@
 import type { Confidence, Outcome } from "@dcd/contracts";
+import { type FakeWorld, InfraError } from "@dcd/integrations";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanupWorkflow } from "../src/index.ts";
 import {
@@ -56,7 +57,8 @@ describe("a high unit", () => {
   it("ends with one pull request, ready once its gate passed", async () => {
     await start("high");
     expect(await go()).toBe("finished");
-    expect(crew.steps()).toEqual([...REVIEW, ...PUBLISH]);
+    expect(crew.steps()).toEqual([...REVIEW, ...FRESH, ...PUBLISH]);
+    expect([called("patch"), called("validate"), called("references")]).toEqual([1, 1, 0]);
     expect(crew.fakes.prs()).toMatchObject([{ number: 1, draft: false }]);
     expect(pr()).toMatchObject({ unitKey: unit.key, state: "open", draft: false, gate: "passed" });
     expect(row()).toMatchObject({
@@ -106,6 +108,25 @@ describe("a high unit", () => {
     expect(pr()).toMatchObject({ draft: false, gate: "passed" });
   });
 
+  it("stops waiting for the gate once the crew is stopping, and looks again when woken", async () => {
+    await start("high", { world: { gates: ["pending", "passed"] } });
+    crew.deps.isStopping = () => true;
+    expect(await go()).toBe("parked-blocked");
+    expect(called("gate")).toBe(1);
+    crew.deps.isStopping = () => false;
+    expect(await go(true)).toBe("finished");
+    expect(pr()).toMatchObject({ draft: false, gate: "passed" });
+  });
+
+  it("counts each attempt to use Tirion and the model", async () => {
+    await start("high");
+    const uses: string[] = [];
+    crew.deps.onUse = (kind) => uses.push(kind);
+    crew.fakes.fail("patch");
+    await go();
+    expect(uses).toEqual(["tirion", "tirion", "model"]);
+  });
+
   it("leaves a draft with a pending gate when there is no result after a wake either", async () => {
     await start("high", { world: { gates: ["pending"] } });
     await go();
@@ -117,7 +138,7 @@ describe("a high unit", () => {
   it.each(["closed", "merged"] as const)("stops at a pull request that is already %s", async (prState) => {
     await start("high", { world: { prState } });
     expect(await go()).toBe("finished");
-    expect(crew.steps()).toEqual([...REVIEW, "open_pr", "record"]);
+    expect(crew.steps()).toEqual([...REVIEW, ...FRESH, "open_pr", "record"]);
     expect(called("gate") + called("markReady")).toBe(0);
     expect(pr()).toMatchObject({ state: prState, draft: true });
     expect(row()).toMatchObject({ outcome: "pr-opened" });
@@ -303,6 +324,83 @@ it("a unit with a finding that was kept after all is not patched", async () => {
   expect(called("patch")).toBe(0);
 });
 
+describe("when main moves between the freshness check and the pull request", () => {
+  /** Main moves just as the step that opens the pull request starts. */
+  async function moveInOpenPr(confidence: Confidence, options: CrewOptions = {}, findings = [candidate("foo")]) {
+    await start(confidence, options);
+    unit = makeUnit(confidence, findings);
+    for (const each of investigated(unit)) crew.store.upsertFinding(each);
+    const onStep = crew.fakes.onStep.bind(crew.fakes);
+    crew.deps.onStep = async (workflow, step) => {
+      await onStep(workflow, step);
+      if (step === "open_pr") crew.fakes.moveMain(later);
+    };
+    decide("approved");
+  }
+
+  it("traces every finding again at the new head, and opens the pull request as it is when all are still dead", async () => {
+    await moveInOpenPr("high", {}, [candidate("foo"), candidate("bar")]);
+    expect(await go()).toBe("finished");
+    expect(crew.fakes.calls("references")).toMatchObject([{ args: [repo, later, "foo"] }, { args: [repo, later, "bar"] }]);
+    expect([called("patch"), called("validate"), crew.auditor.calls]).toEqual([1, 1, 1]);
+    expect(crew.fakes.prs()).toMatchObject([{ branch: `dead-code/${unit.key}-${commit.slice(0, 7)}`, draft: false }]);
+    expect(row()).toMatchObject({ outcome: "pr-opened", patch: { baseCommit: commit } });
+  });
+
+  it("keeps all of it when one finding is now used", async () => {
+    const world = { reports: { [later]: { bar: { compilerRefs: [ref] } } } };
+    await moveInOpenPr("high", { world }, [candidate("foo"), candidate("bar")]);
+    expect(await go()).toBe("finished");
+    expectNoPr("kept", /^Main moved, and bar is not dead: it is used$/);
+    expect(crew.steps().slice(-2)).toEqual(["open_pr", "record"]);
+  });
+
+  it.each<[Confidence, FakeWorld["reports"][string][string], RegExp]>([
+    ["high", { testOnly: true }, /has only medium confidence/],
+    ["medium", { unresolved: [ref] }, /has only low confidence/],
+  ])("keeps the code of a %s unit when its confidence fell", async (confidence, report, reason) => {
+    await moveInOpenPr(confidence, { world: { reports: { [later]: { foo: report } } } });
+    expect(await go()).toBe("finished");
+    expectNoPr("kept", reason);
+  });
+
+  it("keeps the code when the new commit is report-only", async () => {
+    await moveInOpenPr("high");
+    crew.store.upsertSurvey(survey({ commit: later, reportOnly: true }));
+    expect(await go()).toBe("finished");
+    expectNoPr("kept", /report-only/);
+  });
+
+  it.each(["findPr", "headOfMain", "references"])("opens nothing while %s fails, and checks again once woken", async (name) => {
+    await moveInOpenPr("high", { world: { reports: { [later]: { foo: { compilerRefs: [ref] } } } } });
+    const onStep = crew.deps.onStep?.bind(crew.deps);
+    crew.deps.onStep = async (workflow, step) => {
+      await onStep?.(workflow, step);
+      if (step === "open_pr" && called("cleanup.open_pr") === 1) crew.fakes.fail(name, { times: 3 });
+    };
+    expect(await go()).toBe("parked-blocked");
+    expect(called("openPr")).toBe(0);
+    expect(await go(true)).toBe("finished");
+    expectNoPr("kept", /foo is not dead/);
+  });
+
+  it("adopts a pull request that a failed attempt had opened after all, even when the code is now used", async () => {
+    await start("high", { world: { reports: { [later]: { foo: { compilerRefs: [ref] } } } } });
+    const openPr = crew.fakes.openPr.bind(crew.fakes);
+    crew.deps.openPr = async (...args) => {
+      await openPr(...args);
+      throw new InfraError("the answer was lost");
+    };
+    expect(await go()).toBe("parked-blocked");
+    crew.fakes.moveMain(later);
+    expect(await go(true)).toBe("finished");
+    expect(crew.fakes.prs()).toHaveLength(1);
+    expect(called("references")).toBe(0);
+    expect(pr()).toMatchObject({ number: 1, state: "open", gate: "passed" });
+    expect(row()?.outcome).toBe("pr-opened");
+  });
+});
+
 describe("when main moved before the pull request", () => {
   /** A medium unit, approved only after main moved. */
   async function approveAfterMove(options: CrewOptions = {}, before: () => void = () => {}) {
@@ -353,11 +451,20 @@ describe("when main moved before the pull request", () => {
     expectNoPr("kept", /report-only/);
   });
 
-  it("checks a low unit in the same way, after its audit", async () => {
-    await start("low", { world: { main: later, reports: { [later]: { foo: { compilerRefs: [ref] } } } } });
-    decide("approved");
+  it.each(["high", "low"] as const)("keeps the code of a %s unit that is now used, after its audit", async (confidence) => {
+    await start(confidence, { world: { main: later, reports: { [later]: { foo: { compilerRefs: [ref] } } } } });
+    if (confidence === "low") decide("approved");
     expect(await go()).toBe("finished");
     expectNoPr("kept", /foo/);
     expect(crew.steps().slice(-3)).toEqual(["check_audit", "freshness", "record"]);
+  });
+
+  it("patches and validates a high unit again on the new commit when the code is still dead", async () => {
+    await start("high", { world: { main: later } });
+    expect(await go()).toBe("finished");
+    expect(crew.steps()).toEqual([...REVIEW, ...FRESH, ...PUBLISH]);
+    expect(crew.fakes.calls("patch")).toMatchObject([{ args: [unit.key, commit] }, { args: [unit.key, later] }]);
+    expect(called("validate")).toBe(2);
+    expect(crew.fakes.prs()).toMatchObject([{ branch: `dead-code/${unit.key}-${later.slice(0, 7)}` }]);
   });
 });

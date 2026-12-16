@@ -1,5 +1,4 @@
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import {
   type AgentWorkflowRunOutput,
   type AgentWorkflowStreamEventHandler,
@@ -10,6 +9,7 @@ import {
   createWorkflowCheckpointer,
   workflowInterrupt,
 } from "@future-agi/omega-core";
+import { realDelay } from "./time.ts";
 
 const CLAIM_LEASE_MS = 10_000;
 const CLAIM_REFUSED = "workflow_run_claim_refused";
@@ -43,8 +43,20 @@ export interface JobsOptions {
   giveUpMs?: number;
 }
 
+export interface UnfinishedJob {
+  threadId: string;
+  workflowId: string;
+  /** What the job was started with. */
+  input: unknown;
+  state: JobState;
+  /** The step it waits in, or that runs next. */
+  nextStep: string;
+}
+
 export interface Jobs {
   state(threadId: string): Promise<JobState>;
+  /** Every job that was started and has neither finished nor failed, oldest first. */
+  unfinished(): Promise<UnfinishedJob[]>;
   /** Starts or continues the job if its state allows it, and gives the state it ends in. */
   run(job: Job): Promise<JobState>;
   close(): void;
@@ -93,8 +105,22 @@ export async function openJobs(dir: string, options: JobsOptions = {}): Promise<
     return stateOf(record?.run);
   }
 
+  async function unfinished(): Promise<UnfinishedJob[]> {
+    // A job that is under way, or was killed, is stored as failed.
+    const records = [...(await store.list("waiting")), ...(await store.list("failed"))];
+    return records
+      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+      .flatMap(({ run, input, workflowId, metadata }) => {
+        const threadId = metadata?.threadId;
+        const state = stateOf(run);
+        if (typeof threadId !== "string" || state === "failed") return [];
+        const nextStep = run.checkpoints.at(-1)?.nextNodeIds[0] ?? "";
+        return [{ threadId, workflowId, input: input.input, state, nextStep }];
+      });
+  }
+
   async function run({ workflow, input, app, wake = false, ...runOptions }: Job): Promise<JobState> {
-    const { threadId } = runOptions;
+    const { threadId, drain } = runOptions;
     // The state is read again before every attempt: whoever held the claim may have finished the job meanwhile, and
     // calling Omega on a finished job would run all of it again.
     for (let waited = 0; canRun(await state(threadId), wake); waited += retryMs) {
@@ -106,11 +132,12 @@ export async function openJobs(dir: string, options: JobsOptions = {}): Promise<
         if (waited + retryMs > giveUpMs) {
           throw new Error(`Job ${threadId} is still claimed by another process after ${waited} ms`, { cause: error });
         }
-        await sleep(retryMs);
+        await realDelay(retryMs, drain);
+        if (drain?.aborted) break;
       }
     }
     return state(threadId);
   }
 
-  return { state, run, close: () => store.close() };
+  return { state, unfinished, run, close: () => store.close() };
 }

@@ -84,6 +84,28 @@ describe("state kept across restarts", () => {
   });
 });
 
+describe("a pull request that a person changed", () => {
+  it("shows its new state, and an unknown one is an error", async () => {
+    const fakes = open();
+    await fakes.openPr(repo, await fakes.patch(unit), "body");
+    expect(await fakes.pullRequest(repo, 1)).toMatchObject({ number: 1, state: "open" });
+    fakes.setPrState(repo, 1, "closed");
+    expect(await open().pullRequest(repo, 1)).toMatchObject({ number: 1, state: "closed" });
+    await expect(fakes.pullRequest(repo, 2)).rejects.toThrow(/2/);
+  });
+});
+
+it("finds the pull request of a branch, whatever became of it", async () => {
+  const fakes = open();
+  const patch = await fakes.patch(unit);
+  expect(await fakes.findPr(repo, patch.branch)).toBeUndefined();
+  const pr = await fakes.openPr(repo, patch, "body");
+  expect(await open().findPr(repo, patch.branch)).toEqual(pr);
+  expect(await fakes.findPr("owner/b", patch.branch)).toBeUndefined();
+  fakes.setPrState(repo, 1, "closed");
+  expect(await fakes.findPr(repo, patch.branch)).toEqual({ ...pr, state: "closed" });
+});
+
 describe("hanging", () => {
   it.each([
     ["a step", "survey.scan", (fakes: Fakes) => fakes.onStep("survey", "scan")],

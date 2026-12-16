@@ -6,6 +6,8 @@ dist
 !.env.example
 data/
 runs/
+data-fakes/
+runs-fakes/
 coverage/
 .scannerwork
 .superpowers

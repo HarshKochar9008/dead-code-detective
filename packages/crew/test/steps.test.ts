@@ -117,6 +117,44 @@ describe("a step", () => {
   });
 });
 
+describe("a watcher", () => {
+  let seen: unknown[][];
+
+  beforeEach(() => {
+    seen = [];
+    crew.deps.watcher = {
+      started: (...args) => seen.push(["started", ...args]),
+      finished: (...args) => seen.push(["finished", ...args]),
+      parked: (...args) => seen.push(["parked", ...args]),
+    };
+  });
+
+  it("is told about each step, what it gave and which one is next", async () => {
+    await run(() => {});
+    expect(seen).toEqual([
+      ["started", "one"],
+      ["finished", "one", { data: { first: 1 } }, "two"],
+      ["started", "two"],
+      ["finished", "two", { data: { second: 2 } }, "record"],
+      ["started", "record"],
+      ["finished", "record", { outcome: "fine" }, undefined],
+    ]);
+  });
+
+  it("is told that a step parked instead of finishing, and that an ending leads to record", async () => {
+    await run(flaky(99));
+    expect(seen.slice(2)).toEqual([
+      ["started", "two"],
+      ["parked", "two", "blocked", "rate limit"],
+    ]);
+    await run(flaky(99), true);
+    expect(seen.slice(4, 6)).toEqual([
+      ["started", "two"],
+      ["finished", "two", { data: {}, ending: { outcome: "blocked", reason: "rate limit" } }, "record"],
+    ]);
+  });
+});
+
 describe("threadId", () => {
   it("names the workflow, the repository with its slash, the commit and the key", () => {
     expect(threadId("survey", "owner/a", commit)).toBe(`survey:owner/a@${commit}`);

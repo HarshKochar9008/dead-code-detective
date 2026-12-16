@@ -2,6 +2,7 @@ import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import {
   ActivityEvent,
   Command,
+  Commit,
   type Confidence,
   FindingRow,
   type FindingType,
@@ -31,11 +32,20 @@ export interface StateFilter<State> {
   state?: State;
 }
 
+export interface EventFilter {
+  repo?: string;
+  threadId?: string;
+}
+
+/** The newest commit of a repository's main branch, as last seen. */
+export const Head = z.strictObject({ commit: Commit, checkedAt: Timestamp });
+export type Head = z.infer<typeof Head>;
+
 type Params = Record<string, SQLInputValue>;
 
 const JsonRow = z.object({ data: z.string() });
 const EventRow = JsonRow.extend({ seq: z.int() });
-const DecisionRow = z.object({ decision: Decision });
+const DecisionRow = z.object({ decision: Decision, decidedAt: Timestamp });
 const HeartbeatRow = z.object({ at: Timestamp });
 const TotalRow = z.object({ total: z.int() });
 const ShiftIdRow = z.object({ shiftId: z.string() });
@@ -54,6 +64,19 @@ export class Store {
 
   close(): void {
     this.#db.close();
+  }
+
+  /** Keeps every write of `work` or, if it throws or the process dies, none. It cannot be nested. */
+  transaction<T>(work: () => T): T {
+    this.#db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = work();
+      this.#db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      this.#db.exec("ROLLBACK");
+      throw error;
+    }
   }
 
   createShift(shift: Omit<Shift, "endedAt">): void {
@@ -210,8 +233,29 @@ export class Store {
   }
 
   decision(unitKey: string): Decision | undefined {
-    const row = this.#first("SELECT decision FROM decisions WHERE unitKey = :unitKey", { unitKey });
-    return DecisionRow.optional().parse(row)?.decision;
+    return this.#decisionRow(unitKey)?.decision;
+  }
+
+  decidedAt(unitKey: string): string | undefined {
+    return this.#decisionRow(unitKey)?.decidedAt;
+  }
+
+  #decisionRow(unitKey: string) {
+    const row = this.#first("SELECT decision, decidedAt FROM decisions WHERE unitKey = :unitKey", { unitKey });
+    return DecisionRow.optional().parse(row);
+  }
+
+  setHead(repo: string, commit: string, checkedAt: string): void {
+    this.#run(
+      `INSERT INTO heads (repo, commitId, checkedAt) VALUES (:repo, :commit, :checkedAt)
+       ON CONFLICT (repo) DO UPDATE SET commitId = excluded.commitId, checkedAt = excluded.checkedAt`,
+      { repo, ...Head.parse({ commit, checkedAt }) },
+    );
+  }
+
+  head(repo: string): Head | undefined {
+    const sql = "SELECT json_object('commit', commitId, 'checkedAt', checkedAt) AS data FROM heads WHERE repo = :repo";
+    return this.#read(Head, sql, { repo })[0];
   }
 
   /** Hides a finding until its code changes. A new code hash replaces the old one. */
@@ -268,6 +312,26 @@ export class Store {
       { id: row.id, shiftId: row.shiftId, data: JSON.stringify(row) },
     );
     return changed === 1;
+  }
+
+  event(id: string): ActivityEvent | undefined {
+    return this.#read(ActivityEvent, "SELECT data FROM events WHERE id = :id", { id })[0];
+  }
+
+  /** The newest event of any of these kinds. */
+  lastEvent(
+    kinds: readonly string[],
+    { repo, threadId }: EventFilter = {},
+  ): { seq: number; event: ActivityEvent } | undefined {
+    const row = this.#first(
+      `SELECT seq, data FROM events
+       WHERE json_extract(data, '$.kind') IN (SELECT value FROM json_each(:kinds))
+         AND (:repo IS NULL OR json_extract(data, '$.repo') = :repo)
+         AND (:threadId IS NULL OR json_extract(data, '$.threadId') = :threadId)
+       ORDER BY seq DESC LIMIT 1`,
+      { kinds: JSON.stringify(kinds), repo: repo ?? null, threadId: threadId ?? null },
+    );
+    return row === undefined ? undefined : { seq: EventRow.parse(row).seq, event: parseData(ActivityEvent, row) };
   }
 
   events(shiftId: string): ActivityEvent[] {

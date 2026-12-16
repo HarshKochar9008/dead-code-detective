@@ -15,7 +15,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
-    "coverage": "vitest run --coverage"
+    "coverage": "vitest run --coverage",
+    "crew": "node packages/crew/src/main.ts",
+    "demo:pull-plug": "node scripts/pull-plug.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

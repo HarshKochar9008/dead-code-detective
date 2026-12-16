@@ -35,6 +35,8 @@ const SCHEMA = `
     seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, shiftId TEXT NOT NULL, data TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS events_by_shift ON events (shiftId, seq);
+  CREATE INDEX IF NOT EXISTS events_by_kind ON events (json_extract(data, '$.kind'), seq);
+  CREATE TABLE IF NOT EXISTS heads (repo TEXT PRIMARY KEY, commitId TEXT NOT NULL, checkedAt TEXT NOT NULL);
   COMMIT;
 `;
 
