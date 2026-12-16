@@ -410,7 +410,7 @@ async function nextMessage(child: ChildProcess): Promise<unknown> {
   return message;
 }
 
-describe("several processes at once", { timeout: 30_000 }, () => {
+describe("several processes at once", () => {
   let children: ChildProcess[];
 
   async function startChildren(script: string, argsFor: (i: number) => string[]): Promise<void> {
