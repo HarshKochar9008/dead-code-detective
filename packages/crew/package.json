@@ -1,0 +1,17 @@
+{
+  "name": "@dcd/crew",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@dcd/contracts": "0.0.0",
+    "@dcd/integrations": "0.0.0",
+    "@dcd/store": "0.0.0",
+    "@future-agi/omega-core": "1.4.1",
+    "@future-agi/omega-memory": "1.4.1",
+    "@future-agi/omega-sdk": "1.4.1",
+    "zod": "4.6.7"
+  }
+}
