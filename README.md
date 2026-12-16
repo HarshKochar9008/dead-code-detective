@@ -24,6 +24,11 @@ npm test
 npm run coverage
 ```
 
+## SonarQube
+
+The project's quality gate runs in CI on every push to `main` and every pull request, and Tirion's own Vortex check is not used because the SonarQube
+organisation does not have Vortex enabled.
+
 ## Built with
 
 - **Tirion** is the main build tool.
