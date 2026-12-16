@@ -7,6 +7,7 @@ import {
   type ActivityEvent,
   type FindingRow,
   type PrRow,
+  type SurveyRow,
   type UnitRow,
   findingKey,
   unitKey,
@@ -297,6 +298,37 @@ describe("heartbeat and use counts", () => {
     expect(store.countUse("s2", "model")).toBe(1);
     expect(store.use("s1", "model")).toBe(2);
     expect(store.use("s1", "model")).toBe(2);
+  });
+});
+
+describe("surveys", () => {
+  const otherCommit = "f".repeat(40);
+  const survey = (extra: Partial<SurveyRow> = {}): SurveyRow => ({
+    repo: "owner/a",
+    commit,
+    baseline: [{ name: "tests", status: "pass", tests: 3, ms: 5, tail: "" }],
+    reportOnly: false,
+    hasTests: true,
+    candidates: 2,
+    finishedAt: time,
+    ...extra,
+  });
+
+  it("keeps one per repository and commit, and replaces it on a second write", () => {
+    store.upsertSurvey(survey());
+    store.upsertSurvey(survey({ repo: "owner/b", candidates: 7 }));
+    store.upsertSurvey(survey({ reportOnly: true }));
+    expect(store.survey("owner/a", commit)).toEqual(survey({ reportOnly: true }));
+    expect(store.survey("owner/b", commit)?.candidates).toBe(7);
+    expect(store.survey("owner/a", otherCommit)).toBeUndefined();
+  });
+
+  it("gives the one that finished last in a repository", () => {
+    expect(store.latestSurvey("owner/a")).toBeUndefined();
+    store.upsertSurvey(survey({ finishedAt: "2026-12-17T19:00:00.500Z" }));
+    store.upsertSurvey(survey({ commit: otherCommit, finishedAt: "2026-12-17T19:00:00Z" }));
+    store.upsertSurvey(survey({ repo: "owner/b", finishedAt: "2026-12-17T20:00:00Z" }));
+    expect(store.latestSurvey("owner/a")?.commit).toBe(commit);
   });
 });
 

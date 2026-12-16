@@ -7,6 +7,7 @@ import {
   type FindingType,
   PrRow,
   Shift,
+  SurveyRow,
   Timestamp,
   UnitRow,
 } from "@dcd/contracts";
@@ -125,6 +126,30 @@ export class Store {
        ORDER BY rowid`,
       { repo: repo ?? null, type: type ?? null, confidence: confidence ?? null, status: status ?? null },
     );
+  }
+
+  upsertSurvey(survey: SurveyRow): void {
+    const row = SurveyRow.parse(survey);
+    this.#run(
+      `INSERT INTO surveys (repo, commitId, data) VALUES (:repo, :commit, :data)
+       ON CONFLICT (repo, commitId) DO UPDATE SET data = excluded.data`,
+      { repo: row.repo, commit: row.commit, data: JSON.stringify(row) },
+    );
+  }
+
+  survey(repo: string, commit: string): SurveyRow | undefined {
+    const sql = "SELECT data FROM surveys WHERE repo = :repo AND commitId = :commit";
+    return this.#read(SurveyRow, sql, { repo, commit })[0];
+  }
+
+  /** The survey of this repository that finished last. */
+  latestSurvey(repo: string): SurveyRow | undefined {
+    return this.#read(
+      SurveyRow,
+      `SELECT data FROM surveys WHERE repo = :repo
+       ORDER BY julianday(json_extract(data, '$.finishedAt')) DESC, rowid DESC LIMIT 1`,
+      { repo },
+    )[0];
   }
 
   upsertUnit(unit: UnitRow): void {

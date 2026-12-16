@@ -16,6 +16,9 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS findings (
     repo TEXT NOT NULL, key TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (repo, key)
   );
+  CREATE TABLE IF NOT EXISTS surveys (
+    repo TEXT NOT NULL, commitId TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (repo, commitId)
+  );
   CREATE TABLE IF NOT EXISTS units (key TEXT PRIMARY KEY, data TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS prs (
     repo TEXT NOT NULL, number INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (repo, number)

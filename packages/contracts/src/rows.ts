@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   AuditDecision,
   Candidate,
+  CheckResult,
   Commit,
   Confidence,
   GateStatus,
@@ -29,6 +30,31 @@ export const FindingRow = z.strictObject({
 });
 export type FindingRow = z.infer<typeof FindingRow>;
 
+export const SurveyRow = z.strictObject({
+  repo: z.string(),
+  commit: Commit,
+  baseline: z.array(CheckResult),
+  /** A check already fails on the untouched commit, so nothing in the repository is cleaned up. */
+  reportOnly: z.boolean(),
+  hasTests: z.boolean(),
+  candidates: z.int().nonnegative(),
+  finishedAt: Timestamp,
+});
+export type SurveyRow = z.infer<typeof SurveyRow>;
+
+/** How the work on a cleanup unit ended. */
+export const Outcome = z.enum([
+  "pr-opened",
+  "kept",
+  "rejected",
+  "validation-failed",
+  "audit-refused",
+  "patch-refused",
+  "blocked",
+  "error",
+]);
+export type Outcome = z.infer<typeof Outcome>;
+
 export const UnitRow = z.strictObject({
   key: Key,
   repo: z.string(),
@@ -37,18 +63,7 @@ export const UnitRow = z.strictObject({
   confidence: Confidence,
   findingKeys: z.array(Key),
   state: z.enum(["queued", "working", "parked-approval", "parked-blocked", "done"]),
-  outcome: z
-    .enum([
-      "pr-opened",
-      "kept",
-      "rejected",
-      "validation-failed",
-      "audit-refused",
-      "patch-refused",
-      "blocked",
-      "error",
-    ])
-    .exactOptional(),
+  outcome: Outcome.exactOptional(),
   reason: z.string().exactOptional(),
   patch: Patch.exactOptional(),
   validation: ValidationReport.exactOptional(),

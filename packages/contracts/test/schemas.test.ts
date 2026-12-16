@@ -17,6 +17,7 @@ import {
   Ref,
   ReferenceReport,
   Shift,
+  SurveyRow,
   UnitRow,
   ValidationReport,
   Verdict,
@@ -126,6 +127,16 @@ const prRow: PrRow = {
   updatedAt: event.ts,
 };
 
+const surveyRow: SurveyRow = {
+  repo: "owner/name",
+  commit,
+  baseline: [check],
+  reportOnly: false,
+  hasTests: true,
+  candidates: 1,
+  finishedAt: event.ts,
+};
+
 const shift: Shift = {
   id: "2026-12-17_night.1",
   repos: ["owner/name"],
@@ -166,6 +177,7 @@ const objects: [string, z.ZodType, object][] = [
   ["FindingRow", FindingRow, findingRow],
   ["UnitRow", UnitRow, unitRow],
   ["PrRow", PrRow, prRow],
+  ["SurveyRow", SurveyRow, surveyRow],
   ["Shift", Shift, shift],
   ["Command", Command, command],
 ];
@@ -243,6 +255,9 @@ describe("field rules", () => {
     ["PrRow", PrRow, prRow, "unitKey", badKeys],
     ["PrRow", PrRow, prRow, "state", ["draft"]],
     ["PrRow", PrRow, prRow, "updatedAt", badTimes],
+    ["SurveyRow", SurveyRow, surveyRow, "commit", badCommits],
+    ["SurveyRow", SurveyRow, surveyRow, "candidates", badCounts],
+    ["SurveyRow", SurveyRow, surveyRow, "finishedAt", badTimes],
     ["Shift", Shift, shift, "id", badShiftIds],
     ["Shift", Shift, shift, "startedAt", badTimes],
     ["Shift", Shift, shift, "endsAt", badTimes],
