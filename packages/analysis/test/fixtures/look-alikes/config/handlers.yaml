@@ -1,0 +1,3 @@
+# namedInYamlComment was removed from this list
+handlers:
+  - namedInYaml

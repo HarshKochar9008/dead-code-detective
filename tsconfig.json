@@ -14,5 +14,6 @@
     "exactOptionalPropertyTypes": true,
     "skipLibCheck": true
   },
-  "include": ["packages/*/src", "packages/*/test", "scripts", "vitest.config.ts"]
+  "include": ["packages/*/src", "packages/*/test", "scripts", "vitest.config.ts"],
+  "exclude": ["packages/analysis/test/fixtures"]
 }

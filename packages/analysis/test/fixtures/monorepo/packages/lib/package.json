@@ -1,0 +1,9 @@
+{
+  "name": "@mono/lib",
+  "private": true,
+  "type": "module",
+  "exports": { "./tools": "./dist/tools.js" },
+  "dependencies": {
+    "shared-dependency": "1.0.0"
+  }
+}

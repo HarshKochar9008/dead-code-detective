@@ -1,0 +1,23 @@
+{
+  "name": "look-alikes",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "bin": { "look-alikes": "./dist/cli.js" },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./public": "./src/public-api.ts"
+  },
+  "scripts": {
+    "clean": "script-only-tool dist",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "dead-dependency": "^1.2.3",
+    "used-dependency": "^2.0.0"
+  },
+  "devDependencies": {
+    "script-only-tool": "^3.0.0",
+    "vitest": "^5.0.0"
+  }
+}

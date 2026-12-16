@@ -8,6 +8,7 @@
   "dependencies": {
     "@dcd/contracts": "0.0.0",
     "@dcd/store": "0.0.0",
+    "@octokit/rest": "22.0.1",
     "zod": "4.6.7"
   }
 }
