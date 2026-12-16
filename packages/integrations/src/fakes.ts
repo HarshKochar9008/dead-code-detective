@@ -79,7 +79,7 @@ interface State {
   prs: FakePr[];
 }
 
-const sha1 = (...parts: string[]) => createHash("sha1").update(parts.join("\0")).digest("hex");
+const sha256 = (...parts: string[]) => createHash("sha256").update(parts.join("\0")).digest("hex");
 
 function removalOf({ path, findings }: Unit): string {
   const lines = findings.map(({ symbol }) => `-export const ${symbol} = 1;`);
@@ -189,7 +189,7 @@ export class Fakes implements Integrations {
   }
 
   codeHash(repo: string, commit: string, { key, symbol }: Candidate): Promise<string> {
-    return this.call("codeHash", [repo, commit, symbol], () => this.#world.codeHashes[commit] ?? sha1(key));
+    return this.call("codeHash", [repo, commit, symbol], () => this.#world.codeHashes[commit] ?? sha256(key));
   }
 
   baseline(repo: string, commit: string): Promise<CheckResult[]> {
@@ -202,7 +202,7 @@ export class Fakes implements Integrations {
       unitKey: key,
       branch: `dead-code/${key}-${commit.slice(0, 7)}`,
       baseCommit: commit,
-      commit: sha1(key, commit),
+      commit: sha256(key, commit).slice(0, 40),
       files: [path],
       diff: this.#world.diffs[commit] ?? removalOf(unit),
       added: 0,
