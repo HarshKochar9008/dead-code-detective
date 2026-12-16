@@ -1,0 +1,34 @@
+# Dead Code Detective
+
+**Status: under construction.** Today this repository holds the design, the plan and the first small package. There is no
+crew, API or dashboard to run yet.
+
+## What it will do
+
+An overnight crew of six agents will look for dead code in a JavaScript or TypeScript repository, gather evidence that it
+is dead, remove it in small tested patches and open draft pull requests. It will never merge one. It is meant to survive
+being killed mid-job, and to leave one report to read in the morning.
+
+The design is in [docs/design.md](docs/design.md) and the build plan is in [docs/plan.md](docs/plan.md). The screens in
+`docs/mockups` are mockups and contain sample data, not results.
+
+## Commands
+
+You need Node.js 22.18 or later.
+
+```sh
+npm install
+npm run typecheck
+npm run lint
+npm test
+npm run coverage
+```
+
+## Built with
+
+- **Tirion** is the main build tool.
+- **Claude Code** was used for the design, the plan, the mockups, supervising runs and reviewing diffs.
+
+## Licence
+
+[Apache-2.0](LICENSE)
