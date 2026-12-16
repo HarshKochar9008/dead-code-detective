@@ -1,6 +1,5 @@
 import type { AuditDecision, Candidate, CheckResult, Patch, Ref, ValidationReport } from "@dcd/contracts";
-import type { Unit } from "@dcd/integrations";
-import { removedTests } from "./diff.ts";
+import { type Unit, removedTests } from "@dcd/integrations";
 import type { Evidence } from "./evidence.ts";
 
 /** GitHub refuses a body of more than 65536 characters. The rest is left for headings and the table. */

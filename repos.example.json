@@ -1,0 +1,4 @@
+[
+  { "repo": "owner/name" },
+  { "repo": "owner/another-name", "branch": "main", "sonarProject": "owner_another-name" }
+]

@@ -1,6 +1,6 @@
 import { ReferenceReport } from "@dcd/contracts";
 import { describe, expect, it } from "vitest";
-import { changedLines, prBody, removedTests } from "../src/index.ts";
+import { changedLines, prBody } from "../src/index.ts";
 import { approval, candidate, check, commit, investigated, makeUnit } from "./workflow-helpers.ts";
 
 const unit = makeUnit("medium");
@@ -134,14 +134,5 @@ describe("changedLines", () => {
     ["the direction", diff.replace("-export", "+export")],
   ])("sees %s", (_kind, other) => {
     expect(changedLines(other)).not.toBe(changedLines(diff));
-  });
-});
-
-describe("removedTests", () => {
-  it("finds tests that are removed, not those that are added or kept", () => {
-    expect(removedTests("-  it('a', f)\n+  it('b', f)\n   it('c', f)\n-describe.skip('d', f)\n-  item('e')")).toEqual([
-      "it('a', f)",
-      "describe.skip('d', f)",
-    ]);
   });
 });

@@ -1,0 +1,38 @@
+import { existsSync, readFileSync } from "node:fs";
+import { z } from "zod";
+
+/** The name makes a folder and a URL, so it can be nothing but GitHub's `owner/name`. */
+const RepoName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.{1,2}$)[\w.-]+$/, "must be owner/name");
+const Branch = z.string().regex(/^\w[\w./-]*$/, "must be a branch name");
+
+export const RepoConfig = z.strictObject({
+  repo: RepoName,
+  /** The repository's default branch when missing. */
+  branch: Branch.exactOptional(),
+  sonarProject: z.string().min(1).exactOptional(),
+});
+export type RepoConfig = z.infer<typeof RepoConfig>;
+
+const RepoList = z
+  .array(RepoConfig)
+  .refine((repos) => new Set(repos.map(({ repo }) => repo.toLowerCase())).size === repos.length, {
+    error: "lists a repository twice",
+  });
+
+function parseList(text: string): RepoConfig[] {
+  const list = RepoList.safeParse(JSON.parse(text));
+  if (!list.success) throw new Error(z.prettifyError(list.error));
+  return list.data;
+}
+
+/** Reads the repositories that the crew may clone and whose code it may run. */
+export function readRepos(file = "repos.json"): RepoConfig[] {
+  if (!existsSync(file)) {
+    throw new Error(`There is no ${file}. Copy repos.example.json to repos.json and list your repositories in it`);
+  }
+  try {
+    return parseList(readFileSync(file, "utf8"));
+  } catch (error) {
+    throw new Error(`${file} is not valid. ${(error as Error).message}`, { cause: error });
+  }
+}

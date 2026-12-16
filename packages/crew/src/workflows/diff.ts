@@ -8,11 +8,3 @@ export function changedLines(diff: string): string {
     .filter((line) => line !== "" && !/^(?: |@@|index )/.test(line))
     .join("\n");
 }
-
-/** The first lines of the tests a git diff removes. */
-export function removedTests(diff: string): string[] {
-  return diff
-    .split("\n")
-    .filter((line) => /^-\s*(?:it|test|describe)\b[.\w]*\(/.test(line))
-    .map((line) => line.slice(1).trim());
-}

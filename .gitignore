@@ -4,6 +4,7 @@ dist
 .env
 .env.*
 !.env.example
+repos.json
 data/
 runs/
 data-fakes/
