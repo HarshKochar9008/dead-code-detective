@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyTheme, initialTheme, Logo, ThemeToggle } from "../src/theme.tsx";
-import { GlowBar, Honeycomb, percent } from "../src/ui.tsx";
+import { Honeycomb, PartsBar, percent } from "../src/ui.tsx";
 
 function prefers(dark: boolean, calm = false): void {
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("dark") ? dark : calm }));
@@ -77,7 +77,7 @@ describe("the theme", () => {
   });
 });
 
-describe("the honeycomb and the glow bar", () => {
+describe("the honeycomb and the split bar", () => {
   it("lists every share in words, with a dash where there is nothing to share", () => {
     render(
       <Honeycomb
@@ -96,9 +96,18 @@ describe("the honeycomb and the glow bar", () => {
     expect(items).toEqual(["90%High", "50%Middle", "10%Low", "–None", "0%Zero", "100%Full"]);
   });
 
-  it("gives the numbers in its caption and keeps shares between 0 and 100", () => {
-    render(<GlowBar value={3} total={4} inside="3" caption="3 of 4 done." />);
-    expect(screen.getByText("3 of 4 done.")).toBeTruthy();
+  it("gives the numbers in its key and keeps shares between 0 and 100", () => {
+    render(
+      <PartsBar
+        label="Patches"
+        parts={[
+          { value: 3, label: "held", tone: "success" },
+          { value: 0, label: "worse", tone: "critical" },
+          { value: 1, label: "open", tone: "neutral" },
+        ]}
+      />,
+    );
+    expect(screen.getByText("held")).toBeTruthy();
     expect([percent(3, 4), percent(5, 4), percent(-1, 4), percent(1, 0)]).toEqual([75, 100, 0, 0]);
   });
 });

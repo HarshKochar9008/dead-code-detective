@@ -19,7 +19,7 @@ import { type ReactNode, useCallback } from "react";
 import { api } from "../api.ts";
 import { useResource } from "../live.tsx";
 import { findingHref } from "../route.ts";
-import { ActionLink, Badge, Code, ConfidenceMark, Dot, Facts, FileTile, GlowBar, Honeycomb, Metric, PrLink, Loaded, Section, type Tone, clockOf, momentOf, percent } from "../ui.tsx";
+import { ActionLink, Badge, Code, ConfidenceMark, Dot, Facts, FileTile, Honeycomb, Metric, PartsBar, PrLink, Loaded, Section, type Tone, clockOf, momentOf, percent } from "../ui.tsx";
 
 /** Beyond this many, a list folds the rest away, so that one long list does not push the report down. */
 const FOLDED = 3;
@@ -244,7 +244,13 @@ function Overview({ report }: Readonly<{ report: Report }>) {
           </span>{" "}
           <span className="text-muted">patches kept the checks as good as before</span>
         </p>
-        <GlowBar value={passed} total={tested} inside={`${passed} held`} caption={`${passed} of ${tested} ${tested === 1 ? "patch" : "patches"} as good as before, ${failed} worse.`} />
+        <PartsBar
+          label="Patches tested"
+          parts={[
+            { value: passed, label: "as good as before", tone: "success" },
+            { value: failed, label: "worse", tone: "critical" },
+          ]}
+        />
       </div>
     </div>
   );

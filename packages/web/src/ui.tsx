@@ -269,29 +269,46 @@ export function percent(part: number, whole: number): number {
   return Math.round(Math.min(1, Math.max(0, part / whole)) * 100);
 }
 
-const GLOW = "bg-[linear-gradient(90deg,#ff8f87_0%,#ffc677_50%,#8fdc8a_100%)]";
+export interface Part {
+  value: number;
+  label: string;
+  tone: Tone;
+}
 
-/**
- * How far along something is: a warm-to-green bar with a soft glow under it, a marker where it stops and the rest in grey.
- * The caption carries the numbers; the bar only shows them.
- */
-export function GlowBar({ value, total, inside, caption }: Readonly<{ value: number; total: number; inside: ReactNode; caption: ReactNode }>) {
-  const share = percent(value, total);
-  const width = `${Math.max(share, 8)}%`;
+const BAR_TONES: Record<Tone, string> = {
+  neutral: "bg-soft",
+  info: "bg-ink",
+  success: "bg-success",
+  warning: "bg-warning",
+  critical: "bg-critical",
+};
+
+/** One bar split into parts by size, with a key under it. The key carries the numbers; the bar only shows them. */
+export function PartsBar({ parts, label }: Readonly<{ parts: Part[]; label: string }>) {
+  const total = parts.reduce((sum, { value }) => sum + value, 0);
   return (
     <figure>
-      <div aria-hidden="true" className="relative h-14">
-        <div className="absolute inset-0 rounded-xl bg-soft" />
-        <div className={`absolute top-4 bottom-0 left-2 translate-y-3 rounded-xl opacity-60 blur-xl ${GLOW}`} style={{ width }} />
-        <div className={`relative flex h-full items-end rounded-xl px-3 pb-2 text-sm font-medium text-[#17171c] ${GLOW}`} style={{ width }}>
-          {inside}
-        </div>
-        <div className="absolute -top-1.5 -bottom-1.5 w-[3px] -translate-x-1/2 rounded-full bg-ink" style={{ left: width }} />
+      <div aria-hidden="true" className="flex h-12 w-full gap-1 overflow-hidden rounded-lg bg-soft">
+        {total > 0 &&
+          parts
+            .filter(({ value }) => value > 0)
+            .map((part) => <span key={part.label} className={`h-full first:rounded-l-lg last:rounded-r-lg ${BAR_TONES[part.tone]}`} style={{ width: `${(part.value / total) * 100}%` }} />)}
       </div>
-      <figcaption className="caption mt-4">{caption}</figcaption>
+      <figcaption className="caption mt-3 flex flex-wrap gap-x-5 gap-y-1">
+        <span className="sr-only">{label}: </span>
+        {parts.map((part) => (
+          <span key={part.label} className="inline-flex items-center gap-2">
+            <span aria-hidden="true" className={`size-2.5 rounded-sm ${part.tone === "neutral" ? "bg-line-strong" : BAR_TONES[part.tone]}`} />
+            <span>
+              <span className="font-semibold text-ink">{part.value}</span> {part.label}
+            </span>
+          </span>
+        ))}
+      </figcaption>
     </figure>
   );
 }
+
 
 export interface Cell {
   label: string;

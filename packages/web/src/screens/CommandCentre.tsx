@@ -15,7 +15,7 @@ import {
   FileTile,
   Loaded,
   Metric,
-  GlowBar,
+  PartsBar,
   Honeycomb,
   percent,
   Section,
@@ -165,11 +165,13 @@ function Overview({ status }: Readonly<{ status: Status }>) {
           <span className="display text-2xl text-success-ink">{percent(counts.investigated, counts.findings)}%</span>{" "}
           <span className="text-muted">of the findings investigated</span>
         </p>
-        <GlowBar
-          value={counts.investigated}
-          total={counts.findings}
-          inside={counts.investigated}
-          caption={`${counts.investigated} of ${count(counts.findings, "finding")} investigated: ${counts.kept} kept as in use, ${counts.dead} may be dead, ${open} without a verdict.`}
+        <PartsBar
+          label="Findings by verdict"
+          parts={[
+            { value: counts.kept, label: "kept as in use", tone: "success" },
+            { value: counts.dead, label: "may be dead", tone: "warning" },
+            { value: open, label: "without a verdict", tone: "neutral" },
+          ]}
         />
       </div>
     </div>

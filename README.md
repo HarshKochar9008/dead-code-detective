@@ -137,9 +137,9 @@ A `POST` needs the content type `application/json`. An error is `{"error": "..."
 
 The API serves it from `packages/web/dist`, so it needs `npm run build` first. It is plain and quiet: a white canvas with
 a narrow rail on the left carrying the 007 Detective mark, near-black text in Hanken Grotesk, soft grey pills, black pill
-buttons, and thin lines between figures instead of boxes. Colour is kept for two pieces: a warm-to-green progress bar with a
-soft glow, and a honeycomb of six shares over a blurred, multicoloured glow (green where a share is high, amber in the
-middle, red where it is low). Every share is worked out from stored counts, and each is also given as a number. A toggle
+buttons, and thin lines between figures instead of boxes. Colour is kept for small marks, a bar split by
+verdict, and a honeycomb of six shares over a blurred, multicoloured glow (green where a share is high, amber in the middle,
+red where it is low). Every share is worked out from stored counts, and each is also given as a number. A toggle
 switches to a dark theme, which grows out of the button as a blurred circle where the browser supports view transitions;
 the choice is remembered, and the first visit follows the system. The mark is drawn in the text colour, so it is black on
 the light theme and white on the dark one. Every screen works down to a 390 px phone with no sideways scrolling. All fonts
