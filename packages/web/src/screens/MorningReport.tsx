@@ -19,7 +19,7 @@ import { type ReactNode, useCallback } from "react";
 import { api } from "../api.ts";
 import { useResource } from "../live.tsx";
 import { findingHref } from "../route.ts";
-import { ActionLink, Badge, Code, ConfidenceMark, Dot, Facts, FileTile, Loaded, Metric, PartsBar, PrLink, Section, type Tone, clockOf, momentOf } from "../ui.tsx";
+import { ActionLink, Badge, Code, ConfidenceMark, Dot, Facts, FileTile, GlowBar, Honeycomb, Metric, PrLink, Loaded, Section, type Tone, clockOf, momentOf, percent } from "../ui.tsx";
 
 /** Beyond this many, a list folds the rest away, so that one long list does not push the report down. */
 const FOLDED = 3;
@@ -93,9 +93,9 @@ const GATE_TONES: Record<ReportedPr["gate"], Tone> = { passed: "success", failed
 
 function PrItem({ pr }: Readonly<{ pr: ReportedPr }>) {
   return (
-    <li className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 ${ITEM}`}>
+    <li className={`grid items-center gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto] ${ITEM}`}>
       <Place symbols={pr.symbols} path={pr.path} repo={pr.repo} />
-      <span className="flex items-center gap-3 text-sm">
+      <span className="flex flex-wrap items-center gap-3 pl-14 text-sm sm:pl-0">
         <Badge tone={isReady(pr) ? "success" : GATE_TONES[pr.gate]} dot>
           {prState(pr)}
         </Badge>
@@ -234,7 +234,7 @@ function Overview({ report }: Readonly<{ report: Report }>) {
   return (
     <div className="mt-10 grid gap-x-16 gap-y-8 border-b border-line pb-10 lg:grid-cols-[auto_1fr] lg:items-end">
       <div>
-        <p className="display text-[5.5rem] leading-[0.9]">{counts.readyPrs}</p>
+        <p className="display text-[4.5rem] leading-[0.9] sm:text-[5.5rem]">{counts.readyPrs}</p>
         <p className="caption mt-3 text-base">{counts.readyPrs === 1 ? "pull request" : "pull requests"} ready for review</p>
       </div>
       <div>
@@ -244,15 +244,32 @@ function Overview({ report }: Readonly<{ report: Report }>) {
           </span>{" "}
           <span className="text-muted">patches kept the checks as good as before</span>
         </p>
-        <PartsBar
-          label="Patches tested"
-          parts={[
-            { value: passed, label: "as good as before", tone: "success" },
-            { value: failed, label: "worse", tone: "critical" },
-          ]}
-        />
+        <GlowBar value={passed} total={tested} inside={`${passed} held`} caption={`${passed} of ${tested} ${tested === 1 ? "patch" : "patches"} as good as before, ${failed} worse.`} />
       </div>
     </div>
+  );
+}
+
+function share(part: number, whole: number): number | null {
+  return whole > 0 ? percent(part, whole) : null;
+}
+
+function AtAGlance({ report }: Readonly<{ report: Report }>) {
+  const { counts, night, pullRequests } = report;
+  return (
+    <Section title="The night at a glance">
+      <Honeycomb
+        label="Shares of the patches, the findings, the pull requests, the time and the budget"
+        cells={[
+          { label: "Checks held", value: share(night.patches.passed, night.patches.tested) },
+          { label: "Kept", value: share(counts.kept, counts.found) },
+          { label: "PRs ready", value: share(counts.readyPrs, pullRequests.length) },
+          { label: "Model calls left", value: share(night.use.model.cap - night.use.model.used, night.use.model.cap) },
+          { label: "Time busy", value: share(night.busyMs, night.runningMs) },
+          { label: "Potentially dead", value: share(counts.dead, counts.found) },
+        ]}
+      />
+    </Section>
   );
 }
 
@@ -312,8 +329,8 @@ function Body({ report }: Readonly<{ report: Report }>) {
       <Summary report={report} />
       <Overview report={report} />
       <Figures report={report} />
-      <div className="grid gap-x-12 gap-y-12 pt-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="space-y-12">
+      <div className="grid gap-x-12 gap-y-12 pt-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr] lg:gap-y-0">
+        <div className="space-y-12 lg:col-start-1 lg:row-span-2 lg:row-start-1">
           <Section title="Critical" count={critical.length} note="failed, blocked or refused by SonarQube">
             <List items={critical} none="Nothing failed.">
               {(item) => <CriticalRow key={criticalKey(item)} item={item} />}
@@ -352,8 +369,11 @@ function Body({ report }: Readonly<{ report: Report }>) {
             </Section>
           )}
         </div>
-        <div className="space-y-10 lg:border-l lg:border-line lg:pl-12">
+        <div className="order-first lg:order-none lg:col-start-2 lg:row-start-1 lg:border-l lg:border-line lg:pl-12">
           <NextSteps report={report} />
+        </div>
+        <div className="space-y-10 lg:col-start-2 lg:row-start-2 lg:border-l lg:border-line lg:pt-10 lg:pl-12">
+          <AtAGlance report={report} />
           <Section title="How the night went">
             <NightFacts night={night} />
           </Section>

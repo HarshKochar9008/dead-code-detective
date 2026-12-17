@@ -15,7 +15,9 @@ import {
   FileTile,
   Loaded,
   Metric,
-  PartsBar,
+  GlowBar,
+  Honeycomb,
+  percent,
   Section,
   Segmented,
   Time,
@@ -83,16 +85,16 @@ function StopShift({ status }: Readonly<{ status: Status }>) {
 function RepoChoice({ repos, chosen, onChange }: Readonly<{ repos: RepoStatus[]; chosen: string[]; onChange: (repos: string[]) => void }>) {
   const toggle = (repo: string, on: boolean) => onChange(on ? [...chosen, repo] : chosen.filter((each) => each !== repo));
   return (
-    <fieldset className="min-w-0 flex-1">
+    <fieldset className="w-full min-w-0 sm:w-auto sm:flex-1">
       <legend className="caption mb-2">Repositories</legend>
       <div className="flex flex-wrap gap-2">
         {repos.map(({ repo, branch }) => (
           <label
             key={repo}
-            className="flex h-10 cursor-pointer items-center gap-2 rounded-full border border-line-strong px-4 text-sm transition hover:border-ink has-checked:border-ink"
+            className="flex h-10 max-w-full cursor-pointer items-center gap-2 rounded-full border border-line-strong px-4 text-sm whitespace-nowrap transition hover:border-ink has-checked:border-ink"
           >
             <input type="checkbox" checked={chosen.includes(repo)} onChange={(event) => toggle(repo, event.target.checked)} />
-            <span>{repo}</span>
+            <span className="truncate">{repo}</span>
             {branch && <span className="text-muted">on {branch}</span>}
           </label>
         ))}
@@ -148,31 +150,52 @@ function StartPanel({ status }: Readonly<{ status: Status }>) {
   );
 }
 
-/** The figure that asks for a person, and where the findings stand. */
+/** The figure that asks for a person, and how far the investigation has got. */
 function Overview({ status }: Readonly<{ status: Status }>) {
   const { counts } = status;
   const open = Math.max(0, counts.findings - counts.dead - counts.kept);
-  const share = counts.findings === 0 ? 0 : Math.round((counts.investigated / counts.findings) * 100);
   return (
     <div className="mt-10 grid gap-x-16 gap-y-8 border-b border-line pb-10 lg:grid-cols-[auto_1fr] lg:items-end">
       <div>
-        <p className="display text-[5.5rem] leading-[0.9]">{counts.needDecision}</p>
+        <p className="display text-[4.5rem] leading-[0.9] sm:text-[5.5rem]">{counts.needDecision}</p>
         <p className="caption mt-3 text-base">{counts.needDecision === 1 ? "change waits" : "changes wait"} for your decision</p>
       </div>
       <div>
         <p className="mb-4 text-[0.9375rem]">
-          <span className="display text-2xl text-success-ink">{share}%</span> <span className="text-muted">of the findings investigated</span>
+          <span className="display text-2xl text-success-ink">{percent(counts.investigated, counts.findings)}%</span>{" "}
+          <span className="text-muted">of the findings investigated</span>
         </p>
-        <PartsBar
-          label="Findings by verdict"
-          parts={[
-            { value: counts.kept, label: "kept as in use", tone: "success" },
-            { value: counts.dead, label: "may be dead", tone: "warning" },
-            { value: open, label: "without a verdict", tone: "neutral" },
-          ]}
+        <GlowBar
+          value={counts.investigated}
+          total={counts.findings}
+          inside={counts.investigated}
+          caption={`${counts.investigated} of ${count(counts.findings, "finding")} investigated: ${counts.kept} kept as in use, ${counts.dead} may be dead, ${open} without a verdict.`}
         />
       </div>
     </div>
+  );
+}
+
+function share(part: number, whole: number): number | null {
+  return whole > 0 ? percent(part, whole) : null;
+}
+
+function AtAGlance({ status }: Readonly<{ status: Status }>) {
+  const { counts, use } = status;
+  return (
+    <Section title="Crew at a glance">
+      <Honeycomb
+        label="Shares of the findings, the pull requests and the budgets"
+        cells={[
+          { label: "Investigated", value: share(counts.investigated, counts.findings) },
+          { label: "With a verdict", value: share(counts.dead + counts.kept, counts.findings) },
+          { label: "PRs ready", value: share(counts.readyPrs, counts.openPrs) },
+          { label: "Tirion runs left", value: share(use.tirion.cap - use.tirion.used, use.tirion.cap) },
+          { label: "Model calls left", value: share(use.model.cap - use.model.used, use.model.cap) },
+          { label: "Kept in use", value: share(counts.kept, counts.findings) },
+        ]}
+      />
+    </Section>
   );
 }
 
@@ -403,9 +426,10 @@ export function CommandCentre() {
           {!data.shift && <StartPanel status={data} />}
           <Overview status={data} />
           <Figures status={data} />
-          <div className="grid gap-x-12 gap-y-10 pt-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="grid gap-x-12 gap-y-10 pt-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
             <Work status={data} />
             <div className="space-y-10 lg:border-l lg:border-line lg:pl-12">
+              <AtAGlance status={data} />
               <RecentActivity lastEvent={data.lastEvent} />
               <Repositories />
             </div>

@@ -7,6 +7,7 @@ import { CommandCentre } from "./screens/CommandCentre.tsx";
 import { FindingDetails } from "./screens/FindingDetails.tsx";
 import { MorningReport } from "./screens/MorningReport.tsx";
 import { StatusContext } from "./status.ts";
+import { Logo, ThemeToggle } from "./theme.tsx";
 import { Badge, Code, Link, Notice, type Tone } from "./ui.tsx";
 
 function FakeLabel() {
@@ -75,10 +76,10 @@ function RailLink({ href, active, icon, children }: Readonly<{ href: string; act
 function Rail({ route, status }: Readonly<{ route: Route; status: Status | undefined }>) {
   const shift = status?.shift ?? status?.latestShift;
   return (
-    <nav aria-label="Screens" className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3 md:sticky md:top-0 md:h-dvh md:w-20 md:flex-col md:gap-4 md:border-r md:border-b-0 md:px-0 md:py-7">
-      <Link href="/" title="Dead Code Detective" className="mb-0 grid size-10 place-items-center rounded-lg bg-ink font-mono text-sm font-semibold text-white no-underline md:mb-8">
-        DC
-        <span className="sr-only"> Dead Code Detective</span>
+    <nav aria-label="Screens" className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3 md:sticky md:top-0 md:h-dvh md:w-24 md:flex-col md:gap-4 md:border-r md:border-b-0 md:px-0 md:py-7">
+      <Link href="/" title="Dead Code Detective" className="mr-auto block no-underline md:mr-0 md:mb-8">
+        <Logo className="w-20 md:w-16" />
+        <span className="sr-only">Dead Code Detective</span>
       </Link>
       <RailLink href="/" active={route.name === "centre"} icon="home">
         Command Centre
@@ -101,10 +102,10 @@ function TopBar({ route, status }: Readonly<{ route: Route; status: Status | und
   const connection = CONNECTION[useConnection()];
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pb-8">
-      <p aria-hidden="true" className="text-[1.75rem] font-medium tracking-tight">
+      <p aria-hidden="true" className="text-2xl font-medium tracking-tight sm:text-[1.75rem]">
         {TITLES[route.name]}
       </p>
-      <div className="ml-auto flex items-center gap-2">
+      <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
         {status && (
           <Badge tone={CREW[status.crew].tone} dot>
             {CREW[status.crew].words}
@@ -115,6 +116,7 @@ function TopBar({ route, status }: Readonly<{ route: Route; status: Status | und
             {connection.words}
           </Badge>
         </p>
+        <ThemeToggle />
       </div>
     </div>
   );
@@ -152,7 +154,7 @@ function Shell({ onLastEvent }: Readonly<{ onLastEvent: (seq: number) => void }>
       {status.data?.fake && <FakeLabel />}
       <div className="md:flex">
         <Rail route={route} status={status.data} />
-        <main className="mx-auto w-full max-w-7xl min-w-0 px-6 py-7 md:px-12">
+        <main className="mx-auto w-full max-w-7xl min-w-0 px-4 py-6 sm:px-6 md:px-12 md:py-7">
           <TopBar route={route} status={status.data} />
           {status.data && <CrewBanner status={status.data} />}
           <Screen route={route} />

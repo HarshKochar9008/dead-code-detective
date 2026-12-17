@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* The dark theme is a class on <html>, set by the theme toggle. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /*
  * Quiet and plain: a white canvas, near-black ink, a black pill for actions, and soft grey pills. Green, amber and red
  * appear only in small marks (a bar, a figure, a note), and their text shades read at 4.5:1 or better on white.
@@ -15,6 +18,7 @@
   --color-line: #ececf0;
   --color-line-strong: #dcdce3;
 
+  --color-on-ink: #ffffff;
   --color-accent: #17171c;
   --color-accent-strong: #000000;
   --color-tint: #f4f4f6;
@@ -80,9 +84,66 @@
   box-shadow: var(--shadow-card);
 }
 
+/* Dark: the same roles, so every utility follows. Status text shades read at 4.5:1 or better on the dark canvas. */
+.dark {
+  color-scheme: dark;
+  --color-paper: #0e0e12;
+  --color-sheet: #16161b;
+  --color-soft: #1f1f26;
+  --color-ink: #ededf2;
+  --color-on-ink: #111115;
+  --color-muted: #9c9caa;
+  --color-line: #26262e;
+  --color-line-strong: #383842;
+  --color-accent: #ededf2;
+  --color-accent-strong: #ffffff;
+  --color-tint: #1f1f26;
+  --color-success: #3fbf6f;
+  --color-success-ink: #5fd68b;
+  --color-success-soft: #13261b;
+  --color-warning: #f2b33d;
+  --color-warning-ink: #f5c262;
+  --color-warning-soft: #2a2112;
+  --color-critical: #ef6461;
+  --color-critical-ink: #ff8a87;
+  --color-critical-soft: #2c1616;
+  --color-added: #13261b;
+  --color-removed: #2c1616;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-raised: 0 6px 20px rgb(0 0 0 / 0.5);
+}
+
+/*
+ * Switching theme: the new page grows out of the toggle as a soft, blurred circle (View Transitions API). The toggle sets
+ * --reveal-x and --reveal-y to its own centre. Browsers without the API simply switch.
+ */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  animation: theme-reveal 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(0 at var(--reveal-x, 50%) var(--reveal-y, 50%));
+    filter: blur(8px);
+  }
+  50% {
+    filter: blur(4px);
+  }
+  to {
+    clip-path: circle(150vmax at var(--reveal-x, 50%) var(--reveal-y, 50%));
+    filter: blur(0);
+  }
+}
+
 @layer base {
   body {
-    background: var(--color-paper);
+    background: var(--color-sheet);
     color: var(--color-ink);
     font-family: var(--font-sans);
     line-height: 1.5;

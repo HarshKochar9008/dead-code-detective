@@ -5,6 +5,10 @@ import "./tokens.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Entry } from "./Entry.tsx";
+import { applyTheme, initialTheme } from "./theme.tsx";
+
+// Before the first paint, so that a dark page never flashes white.
+applyTheme(initialTheme());
 
 const root = document.getElementById("root");
 if (root) {

@@ -16,6 +16,7 @@ describe("the Morning Report", () => {
       "Pull requests: 0",
       "Safe to ignore: 0",
       "Next steps",
+      "The night at a glance",
       "How the night went",
       "Full record",
     ]);

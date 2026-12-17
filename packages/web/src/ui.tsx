@@ -263,42 +263,124 @@ export function Metric({ value, label, tone = "neutral", hint }: Readonly<{ valu
   );
 }
 
-export interface Part {
-  value: number;
-  label: string;
-  tone: Tone;
+/** A share from 0 to 1 as a whole percentage; nothing to share is 0. */
+export function percent(part: number, whole: number): number {
+  if (whole <= 0) return 0;
+  return Math.round(Math.min(1, Math.max(0, part / whole)) * 100);
 }
 
-const BAR_TONES: Record<Tone, string> = {
-  neutral: "bg-soft",
-  info: "bg-ink",
-  success: "bg-success",
-  warning: "bg-warning",
-  critical: "bg-critical",
-};
+const GLOW = "bg-[linear-gradient(90deg,#ff8f87_0%,#ffc677_50%,#8fdc8a_100%)]";
 
-/** One bar split into parts by size, with a key under it. The key carries the numbers; the bar only shows them. */
-export function PartsBar({ parts, label }: Readonly<{ parts: Part[]; label: string }>) {
-  const total = parts.reduce((sum, { value }) => sum + value, 0);
+/**
+ * How far along something is: a warm-to-green bar with a soft glow under it, a marker where it stops and the rest in grey.
+ * The caption carries the numbers; the bar only shows them.
+ */
+export function GlowBar({ value, total, inside, caption }: Readonly<{ value: number; total: number; inside: ReactNode; caption: ReactNode }>) {
+  const share = percent(value, total);
+  const width = `${Math.max(share, 8)}%`;
   return (
     <figure>
-      <div aria-hidden="true" className="flex h-12 w-full gap-1 overflow-hidden rounded-lg bg-soft">
-        {total > 0 &&
-          parts
-            .filter(({ value }) => value > 0)
-            .map((part) => <span key={part.label} className={`h-full first:rounded-l-lg last:rounded-r-lg ${BAR_TONES[part.tone]}`} style={{ width: `${(part.value / total) * 100}%` }} />)}
+      <div aria-hidden="true" className="relative h-14">
+        <div className="absolute inset-0 rounded-xl bg-soft" />
+        <div className={`absolute top-4 bottom-0 left-2 translate-y-3 rounded-xl opacity-60 blur-xl ${GLOW}`} style={{ width }} />
+        <div className={`relative flex h-full items-end rounded-xl px-3 pb-2 text-sm font-medium text-[#17171c] ${GLOW}`} style={{ width }}>
+          {inside}
+        </div>
+        <div className="absolute -top-1.5 -bottom-1.5 w-[3px] -translate-x-1/2 rounded-full bg-ink" style={{ left: width }} />
       </div>
-      <figcaption className="caption mt-3 flex flex-wrap gap-x-5 gap-y-1">
-        <span className="sr-only">{label}: </span>
-        {parts.map((part) => (
-          <span key={part.label} className="inline-flex items-center gap-2">
-            <span aria-hidden="true" className={`size-2.5 rounded-sm ${part.tone === "neutral" ? "bg-line-strong" : BAR_TONES[part.tone]}`} />
-            <span>
-              <span className="font-semibold text-ink">{part.value}</span> {part.label}
-            </span>
-          </span>
+      <figcaption className="caption mt-4">{caption}</figcaption>
+    </figure>
+  );
+}
+
+export interface Cell {
+  label: string;
+  /** A share in whole percent, or null when there is nothing to share yet. */
+  value: number | null;
+}
+
+const R = 50;
+const D = 92;
+const SIZE = 300;
+
+function point(angle: number, radius: number): { x: number; y: number } {
+  const turn = (angle * Math.PI) / 180;
+  return { x: radius * Math.cos(turn), y: radius * Math.sin(turn) };
+}
+
+function hexagon(cx: number, cy: number): string {
+  const corners = [0, 60, 120, 180, 240, 300].map((angle) => point(angle, R)).map(({ x, y }) => `${(cx + x).toFixed(1)},${(cy + y).toFixed(1)}`);
+  return `M${corners.join("L")}Z`;
+}
+
+function blobTone(value: number | null): string {
+  if (value === null) return "fill-line-strong";
+  if (value >= 70) return "fill-success";
+  if (value >= 40) return "fill-warning";
+  return "fill-critical";
+}
+
+/** Where the cell at this place sits, from the top and then clockwise. */
+function place(index: number): { x: number; y: number } {
+  return point(-90 + index * 60, D);
+}
+
+const SPOKES = [-60, 0, 60, 120, 180, 240].map((angle) => ({ angle, ...point(angle, D * 1.05) }));
+
+/**
+ * Six shares in a ring of frosted hexagons over a blurred glow: green where a share is high, amber in the middle, red where it
+ * is low. The numbers are a list, read in order; the drawing behind them repeats them.
+ */
+export function Honeycomb({ cells, label }: Readonly<{ cells: Cell[]; label: string }>) {
+  const ring = cells.slice(0, 6).map((cell, index) => ({ ...cell, ...place(index) }));
+  return (
+    <figure className="relative mx-auto aspect-square w-full max-w-[21rem]">
+      <svg aria-hidden="true" viewBox={`${-SIZE / 2} ${-SIZE / 2} ${SIZE} ${SIZE}`} className="absolute inset-0 size-full overflow-visible">
+        <defs>
+          <filter id="honeycomb-blur" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="15" />
+          </filter>
+        </defs>
+        <g opacity="0.72" className="fill-soft stroke-soft" strokeWidth="12" strokeLinejoin="round">
+          {ring.map((cell) => (
+            <path key={cell.label} d={hexagon(cell.x, cell.y)} />
+          ))}
+        </g>
+        <g filter="url(#honeycomb-blur)" opacity="0.8">
+          <circle r="30" className="fill-warning" />
+          {ring.map((cell) => (
+            <circle key={cell.label} cx={cell.x * 0.72} cy={cell.y * 0.72} r={14 + (cell.value ?? 0) * 0.26} className={blobTone(cell.value)} />
+          ))}
+        </g>
+        <g opacity="0.45" className="fill-soft stroke-soft" strokeWidth="12" strokeLinejoin="round">
+          {ring.map((cell) => (
+            <path key={cell.label} d={hexagon(cell.x, cell.y)} />
+          ))}
+        </g>
+        <g className="stroke-sheet" strokeWidth="2.5">
+          {SPOKES.map(({ angle, x, y }) => (
+            <line key={angle} x1="0" y1="0" x2={x.toFixed(1)} y2={y.toFixed(1)} />
+          ))}
+        </g>
+        <circle r="23" className="fill-sheet" />
+        <g className="fill-none stroke-ink" strokeWidth="2.6" strokeLinecap="round">
+          <circle cx="-3" cy="-3" r="8" />
+          <path d="M3 3l7 7" />
+        </g>
+      </svg>
+      <figcaption className="sr-only">{label}</figcaption>
+      <ul className="absolute inset-0">
+        {ring.map((cell) => (
+          <li
+            key={cell.label}
+            className="absolute flex w-[28%] -translate-x-1/2 -translate-y-1/2 flex-col items-center text-center leading-tight"
+            style={{ left: `${50 + (cell.x / SIZE) * 100}%`, top: `${50 + (cell.y / SIZE) * 100}%` }}
+          >
+            <span className="text-base font-semibold sm:text-lg">{cell.value === null ? "–" : `${cell.value}%`}</span>
+            <span className="text-[0.6875rem] text-muted sm:text-xs">{cell.label}</span>
+          </li>
         ))}
-      </figcaption>
+      </ul>
     </figure>
   );
 }
@@ -318,7 +400,7 @@ export function Segmented<Value extends string>({
           type="button"
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
-          className={`rounded-full px-4 py-1.5 text-sm transition ${option.value === value ? "bg-ink text-white" : "text-muted hover:text-ink"}`}
+          className={`rounded-full px-4 py-1.5 text-sm transition ${option.value === value ? "bg-ink text-on-ink" : "text-muted hover:text-ink"}`}
         >
           {option.label}
         </button>
@@ -331,7 +413,7 @@ const BUTTON =
   "inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium whitespace-nowrap transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40";
 
 const BUTTON_LOOKS = {
-  primary: "bg-ink text-white enabled:hover:bg-black",
+  primary: "bg-ink text-on-ink enabled:hover:bg-accent-strong",
   secondary: "border border-line-strong bg-sheet text-ink enabled:hover:border-ink",
 } as const;
 

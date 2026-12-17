@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { type Board, EMPTY, type Mark, cellDirection, outcomeOf, owlMove, place, winnerOf } from "./game.ts";
 import type { Mood } from "./owl.ts";
+import { Logo, ThemeToggle } from "../theme.tsx";
 
 const OwlScene = lazy(() => import("./OwlScene.tsx"));
 
@@ -58,7 +59,7 @@ function useGame() {
 type Game = ReturnType<typeof useGame>;
 
 function Cell({ index, mark, isWinning, disabled, onPlay }: Readonly<{ index: number; mark: Mark | null; isWinning: boolean; disabled: boolean; onPlay: (index: number) => void }>) {
-  const look = isWinning ? "border-accent bg-accent text-white" : "border-line-strong bg-sheet enabled:hover:border-accent enabled:hover:bg-tint";
+  const look = isWinning ? "border-accent bg-accent text-on-ink" : "border-line-strong bg-sheet enabled:hover:border-accent enabled:hover:bg-tint";
   return (
     <button
       type="button"
@@ -112,7 +113,7 @@ function EnterButton({ outcome, onEnter }: Readonly<{ outcome: Game["outcome"]; 
         onClick={onEnter}
         disabled={!isOpen}
         aria-describedby="enter-hint"
-        className="inline-flex h-12 items-center rounded-md bg-accent px-6 text-base font-semibold text-white transition enabled:hover:bg-accent-strong active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50"
+        className="inline-flex h-12 items-center rounded-md bg-accent px-6 text-base font-semibold text-on-ink transition enabled:hover:bg-accent-strong active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50"
       >
         Enter the Command Centre
       </button>
@@ -135,7 +136,11 @@ export function Landing({ onEnter }: Readonly<{ onEnter: () => void }>) {
         <span className="label text-muted lg:rotate-180 lg:[writing-mode:vertical-rl]">127.0.0.1 only</span>
       </nav>
       <main className="flex flex-col">
-        <p className="label text-center text-muted">Overnight · Local · Never merges</p>
+        <div className="flex items-center justify-between gap-4">
+          <Logo className="w-24 sm:w-28" />
+          <p className="label hidden text-muted sm:block">Overnight · Local · Never merges</p>
+          <ThemeToggle />
+        </div>
         <h1 className="display mt-10 text-[clamp(3.5rem,8vw,7.5rem)] lg:mt-auto">
           Dead code <span className="block">detective</span>
         </h1>
@@ -147,7 +152,7 @@ export function Landing({ onEnter }: Readonly<{ onEnter: () => void }>) {
         <span aria-hidden="true" className="mt-10 hidden w-40 border-t border-ink lg:block" />
       </main>
       <section aria-label="The night owl and its game" className="card flex min-h-[34rem] flex-col overflow-hidden lg:min-h-0">
-        <div className="relative min-h-56 flex-1">
+        <div className="relative min-h-56 flex-1 dark:bg-[radial-gradient(circle_at_50%_45%,#3a3a48,transparent_70%)]">
           <Suspense fallback={<p className="label p-6 text-muted">The owl is waking up…</p>}>
             <OwlScene look={game.focus === null ? null : cellDirection(game.focus)} mood={moodOf(game.outcome, game.owlTurn)} />
           </Suspense>
