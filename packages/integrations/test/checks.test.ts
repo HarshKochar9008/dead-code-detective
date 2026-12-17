@@ -9,12 +9,12 @@ const TWO_TESTS = 'const { test } = require("node:test");\ntest("a", () => {});\
 
 let dir: string;
 let target: string;
-let dataDir: string;
+let workDir: string;
 let remove: () => void;
 
 beforeEach(() => {
   ({ dir, remove } = tempDir());
-  dataDir = join(dir, "data");
+  workDir = join(dir, "cache");
   target = join(dir, "target");
   mkdirSync(target);
 });
@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 type Name = CheckResult["name"];
-const run = (limits = {}) => runChecks(target, { dataDir, limits });
+const run = (limits = {}) => runChecks(target, { workDir, limits });
 const statuses = (results: CheckResult[]) => Object.fromEntries(results.map(({ name, status }) => [name, status]));
 const only = (results: CheckResult[], name: Name) => results.find((result) => result.name === name);
 
@@ -121,7 +121,7 @@ describe("runChecks", () => {
       const { HOME, GITHUB_TOKEN = "absent" } = process.env;
       console.log(JSON.stringify({ pid, HOME, GITHUB_TOKEN, files: require("node:fs").readdirSync(HOME) }));
       process.exit(0);`;
-    const home = join(dataDir, "home", basename(target));
+    const home = join(workDir, "home", basename(target));
     write(home, { ".npmrc": "left=behind" });
     write(target, { ...npmPackage({ preinstall: "node look.js", lint: "node look.js" }), "look.js": escape });
     const tail = only(await run(), "lint")?.tail ?? "";
@@ -231,10 +231,10 @@ describe("createChecks", () => {
   const files = { ...npmPackage({ test: "node --test" }), "a.test.js": TWO_TESTS, "b.js": "x\n" };
 
   /** A clone with a patch on top of its only commit, made in another worktree as the Cleaner does. */
-  async function patched(change: Record<string, string>) {
+  async function patched(change: Record<string, string>, more: Record<string, string> = {}) {
     const remote = makeRemote(dir);
-    const commit = remote.push(files);
-    const trees = new Worktrees({ dataDir, repos: [{ repo }], cloneUrl: () => remote.url });
+    const commit = remote.push({ ...files, ...more });
+    const trees = new Worktrees({ workDir, repos: [{ repo }], cloneUrl: () => remote.url });
     const tree = await trees.freshWorktree(repo, commit, "cleaner");
     write(tree, change);
     git(tree, "commit", "-qam", "patch");
@@ -261,7 +261,7 @@ describe("createChecks", () => {
     expect(report.ok).toBe(true);
     expect(only(report.baseline, "tests")).toMatchObject({ status: "pass", tests: 2 });
     expect(only(report.after, "tests")).toMatchObject({ status: "pass", tests: 2 });
-    expect(readdirSync(join(dataDir, "worktrees"))).toEqual(["cleaner"]);
+    expect(readdirSync(join(workDir, "worktrees"))).toEqual(["cleaner"]);
     expect(git(tree, "status", "--porcelain", "--ignored")).toBe("");
   });
 
@@ -295,9 +295,22 @@ describe("createChecks", () => {
     expect(survey).toHaveBeenCalledWith(repo, patch.baseCommit);
   });
 
+  it("fails a target that needs a package or a program which only this project has", async () => {
+    const ours = join(import.meta.dirname, "..", "..", "..", "node_modules");
+    expect(existsSync(join(ours, "zod", "package.json"))).toBe(true);
+    // As `npm run crew` does.
+    vi.stubEnv("PATH", `${join(ours, ".bin")}:${process.env.PATH}`);
+    const scripts = { test: "node uses-zod.js", build: "tsc --version", lint: "node -v" };
+    const { patch, checks } = await patched({ ...npmPackage(scripts), "b.js": "" }, { "uses-zod.js": 'require("zod");\n' });
+    const after = await checks.baseline(repo, patch.commit);
+    expect(statuses(after)).toMatchObject({ install: "pass", tests: "fail", build: "fail", lint: "pass" });
+    expect(only(after, "tests")?.tail).toContain("Cannot find module 'zod'");
+    expect(only(after, "build")?.tail).toMatch(/tsc.*not found/);
+  });
+
   it("removes its worktree also when a check does not end", async () => {
     const { patch, checks } = await patched(npmPackage({ preinstall: "sleep 60" }));
     await expect(checks.baseline(repo, patch.commit)).rejects.toThrow(InfraError);
-    expect(readdirSync(join(dataDir, "worktrees"))).toEqual(["cleaner"]);
+    expect(readdirSync(join(workDir, "worktrees"))).toEqual(["cleaner"]);
   });
 });

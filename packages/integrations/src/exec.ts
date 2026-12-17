@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, readlinkSync, rmSync } from "node:fs";
 import { constants } from "node:os";
-import { resolve as absolute } from "node:path";
+import { delimiter, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { InfraError } from "./types.ts";
 
@@ -10,11 +10,19 @@ const DRAIN_MS = 1_000;
 const MAX_OUTPUT = 200_000;
 const KILL_ROUNDS = 40;
 
+/** Every caller says which home its child gets, because the real one holds the user's own configuration. */
+export interface ChildEnv {
+  HOME: string;
+  [name: string]: string;
+}
+
 export interface ExecOptions {
   cwd: string;
   timeoutMs: number;
-  /** Added to PATH, HOME and CI, which are all that a child sees otherwise. */
-  env?: Record<string, string>;
+  /** Added to PATH and CI, which are all that a child sees otherwise. */
+  env: ChildEnv;
+  /** What the command reads. Nothing unless given. */
+  stdin?: string | undefined;
   /** Ends the command. The promise then rejects, because half a run says nothing. */
   signal?: AbortSignal | undefined;
 }
@@ -27,11 +35,10 @@ export interface ExecResult {
   timedOut: boolean;
 }
 
-/** A home without the user's own configuration, for a caller that names none. */
-function defaultHome(): string {
-  const home = absolute(process.cwd(), "data", "home", "default");
-  mkdirSync(home, { recursive: true });
-  return home;
+/** Our PATH without the programs of installed packages. `npm run` adds ours, and a target must not pass thanks to them. */
+export function childPath(): string {
+  const folders = (process.env.PATH ?? "").split(delimiter);
+  return folders.filter((folder) => !folder.split(sep).includes("node_modules")).join(delimiter);
 }
 
 function kill(pid: number, signal: NodeJS.Signals): void {
@@ -53,16 +60,19 @@ function startError(cmd: string, cwd: string, error: NodeJS.ErrnoException): Err
  * Runs a command without a shell, in its own process group. The whole group ends with the command, at the timeout, when
  * the signal aborts and when our own process exits.
  */
-export function exec(cmd: string, args: string[], { cwd, timeoutMs, env, signal }: ExecOptions): Promise<ExecResult> {
+export function exec(cmd: string, args: string[], options: ExecOptions): Promise<ExecResult> {
+  const { cwd, timeoutMs, env, stdin = "", signal } = options;
   const stopped = () => new InfraError(`${cmd} was stopped before it finished`);
   if (signal?.aborted) return Promise.reject(stopped());
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, {
       cwd,
-      env: { PATH: process.env.PATH ?? "", HOME: env?.HOME ?? defaultHome(), CI: "1", ...env },
+      env: { PATH: childPath(), CI: "1", ...env },
       detached: true,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "pipe"],
     });
+    // A command may end without reading its input, which is for its exit code to judge.
+    child.stdin.on("error", () => {}).end(stdin);
     let out = "";
     let timedOut = false;
     const timers: NodeJS.Timeout[] = [];
@@ -83,6 +93,7 @@ export function exec(cmd: string, args: string[], { cwd, timeoutMs, env, signal 
     };
     const finish = (code: number | null, endedBy: NodeJS.Signals | null) => {
       cleanUp();
+      child.stdin.destroy();
       child.stdout.destroy();
       child.stderr.destroy();
       if (signal?.aborted) reject(stopped());
@@ -122,12 +133,28 @@ function read<T>(get: () => T, otherwise: T): T {
   }
 }
 
-/** Only where there is a /proc, so on Linux. */
-function processesWithHome(home: string): number[] {
-  return read(() => readdirSync("/proc"), [])
-    .filter((name) => /^\d+$/.test(name))
-    .filter((pid) => read(() => readFileSync(`/proc/${pid}/environ`, "utf8"), "").split("\0").includes(`HOME=${home}`))
-    .map(Number);
+const hasVariable = (pid: string, variable: string) =>
+  read(() => readFileSync(`/proc/${pid}/environ`, "utf8"), "").split("\0").includes(variable);
+
+/** Kills until none is left, as one of them may start another. Finds them only where there is a /proc, so on Linux. */
+async function killAll(matches: (pid: string) => boolean): Promise<void> {
+  for (let round = 0; round < KILL_ROUNDS; round++) {
+    const left = read(() => readdirSync("/proc"), []).filter((name) => /^\d+$/.test(name) && matches(name));
+    if (left.length === 0) return;
+    for (const pid of left) kill(Number(pid), "SIGKILL");
+    await sleep(25);
+  }
+}
+
+/**
+ * Ends every child of ours, or of a crew that was killed, that still works in a folder. For children that have the
+ * user's real home. CI=1 tells them from a terminal that the user opened there.
+ */
+export async function endProcessesIn(dir: string): Promise<void> {
+  await killAll((pid) => {
+    const cwd = read(() => readlinkSync(`/proc/${pid}/cwd`), "").replace(/ \(deleted\)$/, "");
+    return `${cwd}/`.startsWith(`${dir}/`) && hasVariable(pid, "CI=1");
+  });
 }
 
 /**
@@ -135,11 +162,6 @@ function processesWithHome(home: string): number[] {
  * or one whose crew was killed. Those would go on writing files and holding ports.
  */
 export async function clearHome(home: string): Promise<void> {
-  for (let round = 0; round < KILL_ROUNDS; round++) {
-    const left = processesWithHome(home);
-    if (left.length === 0) break;
-    for (const pid of left) kill(pid, "SIGKILL");
-    await sleep(25);
-  }
+  await killAll((pid) => hasVariable(pid, `HOME=${home}`));
   rmSync(home, { recursive: true, force: true, maxRetries: 3 });
 }

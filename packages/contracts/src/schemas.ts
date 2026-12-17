@@ -60,6 +60,8 @@ export const ReferenceReport = z.strictObject({
   testOnly: z.boolean(),
   dynamicReach: z.boolean(),
   entryPoint: z.boolean(),
+  /** Where other files only pass it on. They are not uses, and have to go together with it. */
+  reexports: z.array(Ref).exactOptional(),
   unresolved: z.array(Ref),
 });
 export type ReferenceReport = z.infer<typeof ReferenceReport>;

@@ -119,7 +119,8 @@ function usesIn(places: Place[], nodeOf: (place: Place) => ts.Node): Place[] {
   return onlyPassesOn ? [] : others;
 }
 
-function foundReferences(repo: Repository, { service }: Compiler, { path: file, nodes }: Definition): Place[] {
+/** Where the compiler finds an export, the definition and re-exports included. */
+export function foundReferences(repo: Repository, { service }: Compiler, { path: file, nodes }: Definition): Place[] {
   const groups = nodes.flatMap((node) => service.findReferences(repo.absolute(file), namePosition(node)) ?? []);
   return groups
     .flatMap(({ references }) => references)
@@ -130,14 +131,12 @@ function foundReferences(repo: Repository, { service }: Compiler, { path: file, 
 }
 
 /**
- * What the compiler finds that uses an export. The definition itself and re-exports are not uses: who imports a
+ * Which of the places that name an export use it. The definition itself and re-exports are not uses: who imports a
  * re-export is found as well, and a re-export that nobody imports leads nowhere.
- *
- * `known` are uses found by name. `findReferences` misses some, such as all uses of `module.exports = { name }`.
  */
-export function compilerUses(repo: Repository, compiler: Compiler, definition: Definition, known: Place[]): Place[] {
+export function compilerUses(compiler: Compiler, definition: Definition, places: Place[]): Place[] {
   const byFile = new Map<string, Map<number, Place>>();
-  for (const place of [...foundReferences(repo, compiler, definition), ...known]) {
+  for (const place of places) {
     if (isWithin(definition, place)) continue;
     byFile.set(place.path, (byFile.get(place.path) ?? new Map<number, Place>()).set(place.start, place));
   }
@@ -145,6 +144,14 @@ export function compilerUses(repo: Repository, compiler: Compiler, definition: D
     const source = compiler.source(path);
     const nodeOf = ({ start }: Place) => (source ? nodeAt(source, start) : (definition.nodes[0] as ts.Node));
     return usesIn([...places.values()], nodeOf);
+  });
+}
+
+/** Which of the places that name an export only pass it on from another file, as `export { a } from "./a"` does. */
+export function reexportsAmong(compiler: Compiler, { path }: Definition, places: Place[]): Place[] {
+  return places.filter((place) => {
+    const source = place.path === path ? undefined : compiler.source(place.path);
+    return source !== undefined && isReexport(nodeAt(source, place.start));
   });
 }
 

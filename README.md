@@ -40,6 +40,14 @@ Between two steps the script waits for the next one to start, and gives up after
 By hand, `kill -9` with the process number in `data-fakes/crew.lock` does the same. Ctrl+C instead lets the current step
 finish first; a second Ctrl+C does not wait. The log is in `runs-fakes/<shift>/log.txt`.
 
+## Where repositories are checked out
+
+The crew's databases and its lock are in `data/`. Clones, worktrees and the home folders of everything that runs in them
+are in a work folder outside this project: `WORK_DIR` from `.env`, or `dead-code-detective` in `$XDG_CACHE_HOME` or
+`~/.cache`. Inside this project, a repository could pass its checks with our packages instead of its own. For the same
+reason the crew refuses to start when the work folder, or any folder above it, has a `node_modules`, a `package.json` or
+a `.git`.
+
 ## SonarQube
 
 The project's quality gate runs in CI on every push to `main` and every pull request, and Tirion's own Vortex check is not used because the SonarQube

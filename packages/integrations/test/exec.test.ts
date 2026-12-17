@@ -1,6 +1,5 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InfraError, clearHome, exec } from "../src/index.ts";
@@ -8,6 +7,7 @@ import { isRunning, tempDir } from "./helpers.ts";
 
 const node = process.execPath;
 const PRINT_ENV = "process.stdout.write(JSON.stringify(process.env))";
+const withoutPackages = (path = "") => path.split(":").filter((each) => !each.includes("node_modules")).join(":");
 
 let dir: string;
 let home: string;
@@ -46,22 +46,20 @@ describe("what a child sees", () => {
     vi.stubEnv("GITHUB_TOKEN", "secret");
     vi.stubEnv("ANTHROPIC_API_KEY", "secret");
     const { out } = await run(node, ["-e", PRINT_ENV]);
-    expect(JSON.parse(out)).toEqual({ PATH: process.env.PATH, HOME: home, CI: "1" });
+    expect(JSON.parse(out)).toEqual({ PATH: withoutPackages(process.env.PATH), HOME: home, CI: "1" });
   });
 
   it("is also what the caller passes", async () => {
     const env = { HOME: home, EXTRA: "yes" };
     const { out } = await exec(node, ["-e", PRINT_ENV], { cwd: dir, timeoutMs: 20_000, env });
-    expect(JSON.parse(out)).toEqual({ PATH: process.env.PATH, HOME: home, CI: "1", EXTRA: "yes" });
+    expect(JSON.parse(out)).toEqual({ PATH: withoutPackages(process.env.PATH), HOME: home, CI: "1", EXTRA: "yes" });
   });
 
-  it("is a home under data, never the real one, when the caller names none", async () => {
-    vi.spyOn(process, "cwd").mockReturnValue(dir);
-    const { out } = await exec(node, ["-e", PRINT_ENV], { cwd: dir, timeoutMs: 20_000 });
-    const seen = JSON.parse(out) as { HOME: string };
-    expect(seen.HOME).toBe(join(dir, "data", "home", "default"));
-    expect(seen.HOME).not.toBe(homedir());
-    expect(existsSync(seen.HOME)).toBe(true);
+  it("does not have the programs of this project's packages on PATH", async () => {
+    const path = process.env.PATH ?? "";
+    vi.stubEnv("PATH", `/x/node_modules/.bin:${path}:/y/node_modules/npm/node-gyp-bin`);
+    const { out } = await run(node, ["-e", PRINT_ENV]);
+    expect((JSON.parse(out) as { PATH: string }).PATH).toBe(withoutPackages(path));
   });
 });
 
@@ -80,6 +78,14 @@ describe("the result", () => {
     const { out } = await run(node, ["-e", "process.stdout.write(process.argv[1])", hostile]);
     expect(out).toBe(hostile);
     expect(existsSync(join(dir, "owned"))).toBe(false);
+  });
+
+  it("reads what the caller gives it, or nothing, and need not read it", async () => {
+    const stdin = "é`$(x)\n".repeat(50_000);
+    const options = { cwd: dir, timeoutMs: 20_000, env: { HOME: home } };
+    expect((await exec("wc", ["-c"], { ...options, stdin })).out.trim()).toBe(String(Buffer.byteLength(stdin)));
+    expect((await sh("cat; echo done")).out).toBe("done\n");
+    expect((await exec("true", [], { ...options, stdin })).code).toBe(0);
   });
 
   it("keeps only the end of a very long output", async () => {
@@ -150,7 +156,7 @@ describe("stopping", () => {
     const script = `
       import { existsSync } from "node:fs";
       import { exec } from ${JSON.stringify(module)};
-      void exec("sh", ["-c", "echo $$ > pid.tmp; mv pid.tmp pid; exec sleep 60"], { cwd: ".", timeoutMs: 60_000 });
+      void exec("sh", ["-c", "echo $$ > pid.tmp; mv pid.tmp pid; exec sleep 60"], { cwd: ".", timeoutMs: 60_000, env: { HOME: "." } });
       setInterval(() => existsSync("pid") && process.exit(0), 20);`;
     const parent = spawn(node, ["--input-type=module", "-e", script], { cwd: dir, stdio: "ignore" });
     await new Promise((resolve) => parent.on("exit", resolve));

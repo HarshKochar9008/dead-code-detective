@@ -6,14 +6,14 @@ import { InfraError, Worktrees, readRepos } from "../src/index.ts";
 import { type Remote, git, isRunning, makeRemote, repo, tempDir, write } from "./helpers.ts";
 
 let dir: string;
-let dataDir: string;
+let workDir: string;
 let remove: () => void;
 let remote: Remote;
 let commit: string;
 
 beforeEach(() => {
   ({ dir, remove } = tempDir());
-  dataDir = join(dir, "data");
+  workDir = join(dir, "cache");
   remote = makeRemote(dir);
   commit = remote.push({ "a.txt": "one\n", ".gitignore": "ignored\n" });
 });
@@ -22,16 +22,16 @@ afterEach(() => remove());
 
 /** A second call gives what a restarted crew would have: the same folder, a new object. */
 const open = (cloneUrl: (repo: string) => string = () => remote.url) =>
-  new Worktrees({ dataDir, repos: [{ repo }], cloneUrl });
+  new Worktrees({ workDir, repos: [{ repo }], cloneUrl });
 
-const mirror = () => join(dataDir, "repos", `${repo}.git`);
+const mirror = () => join(workDir, "repos", `${repo}.git`);
 const status = (tree: string) => git(tree, "status", "--porcelain", "--ignored");
 
 describe("freshWorktree", () => {
   it("checks out the commit, detached, and gives a clean tree each time", async () => {
     const trees = open();
     const tree = await trees.freshWorktree(repo, commit, "unit-1");
-    expect(tree).toBe(join(dataDir, "worktrees", "unit-1"));
+    expect(tree).toBe(join(workDir, "worktrees", "unit-1"));
     write(tree, { "a.txt": "changed\n", "new.txt": "x", ignored: "x" });
     git(tree, "checkout", "-q", "-b", "other");
 
@@ -63,7 +63,7 @@ describe("freshWorktree", () => {
 
   it("uses one name for two repositories in turn", async () => {
     const other = "owner/other";
-    const trees = new Worktrees({ dataDir, repos: [{ repo }, { repo: other }], cloneUrl: () => remote.url });
+    const trees = new Worktrees({ workDir, repos: [{ repo }, { repo: other }], cloneUrl: () => remote.url });
     for (const each of [repo, other, repo]) {
       expect(status(await trees.freshWorktree(each, commit, "same"))).toBe("");
     }
@@ -113,6 +113,18 @@ describe("what a killed run left", () => {
     await open().freshWorktree(repo, commit, "unit-1");
     expect(isRunning(orphan.pid ?? 0)).toBe(false);
   });
+
+  it("is also a process with the user's home, unless the user started it", async () => {
+    const tree = await open().freshWorktree(repo, commit, "unit-1");
+    const env = { PATH: process.env.PATH, HOME: process.env.HOME };
+    const ours = spawn("sleep", ["60"], { cwd: tree, env: { ...env, CI: "1" } });
+    const elsewhere = spawn("sleep", ["60"], { cwd: dir, env: { ...env, CI: "1" } });
+    const theirs = spawn("sleep", ["60"], { cwd: tree, env });
+    await vi.waitFor(() => [ours, elsewhere, theirs].forEach(({ pid }) => expect(isRunning(pid ?? 0)).toBe(true)));
+    await open().freshWorktree(repo, commit, "unit-1");
+    expect([ours, elsewhere, theirs].map(({ pid }) => isRunning(pid ?? 0))).toEqual([false, true, true]);
+    for (const child of [elsewhere, theirs]) child.kill("SIGKILL");
+  });
 });
 
 it("removes a worktree with its registration and home", async () => {
@@ -131,7 +143,7 @@ describe("refusing", () => {
     await expect(open(cloneUrl).freshWorktree(unlisted, commit, "unit-1")).rejects.toThrow(/not listed in repos.json/);
     await expect(open(cloneUrl).removeWorktree(unlisted, "unit-1")).rejects.toThrow(/not listed in repos.json/);
     expect(cloneUrl).not.toHaveBeenCalled();
-    expect(existsSync(dataDir)).toBe(false);
+    expect(existsSync(workDir)).toBe(false);
   });
 
   it.each(["", ".", "..", "../x", "a/b", "/tmp/x", "-f", ".git", "a b", "a\nb", "x".repeat(101)])(
@@ -139,13 +151,13 @@ describe("refusing", () => {
     async (name) => {
       await expect(open().freshWorktree(repo, commit, name)).rejects.toThrow(/not a valid worktree name/);
       await expect(open().removeWorktree(repo, name)).rejects.toThrow(/not a valid worktree name/);
-      expect(existsSync(dataDir)).toBe(false);
+      expect(existsSync(workDir)).toBe(false);
     },
   );
 
   it.each(["main", "--upload-pack=x", "abc1234"])("refuses %s as a commit", async (bad) => {
     await expect(open().freshWorktree(repo, bad, "unit-1")).rejects.toThrow();
-    expect(existsSync(dataDir)).toBe(false);
+    expect(existsSync(workDir)).toBe(false);
   });
 });
 
@@ -160,7 +172,7 @@ describe("failing", () => {
   });
 
   it("is an InfraError when git takes too long", async () => {
-    const trees = new Worktrees({ dataDir, repos: [{ repo }], cloneUrl: () => remote.url, gitTimeoutMs: 1 });
+    const trees = new Worktrees({ workDir, repos: [{ repo }], cloneUrl: () => remote.url, gitTimeoutMs: 1 });
     expect(await failure(trees)).toBeInstanceOf(InfraError);
   });
 
@@ -177,7 +189,7 @@ describe("failing", () => {
   it("clones from GitHub over https unless told otherwise", async () => {
     vi.stubEnv("PATH", dir);
     writeFileSync(join(dir, "git"), '#!/bin/sh\necho "$@"\ncase "$*" in *--quiet\\ --bare) exit 0;; *) exit 1;; esac\n', { mode: 0o755 });
-    const error = await failure(new Worktrees({ dataDir, repos: [{ repo }] }));
+    const error = await failure(new Worktrees({ workDir, repos: [{ repo }] }));
     vi.unstubAllEnvs();
     expect((error as Error).message).toContain(" https://github.com/owner/app.git ");
   });

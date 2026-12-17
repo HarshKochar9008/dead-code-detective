@@ -74,6 +74,13 @@ describe("look-alikes", () => {
     expect(await trace("helpers.ts", "deadThroughBarrel")).toMatchObject(NOTHING);
   });
 
+  it("lists the re-exports in other files, which go with a dead export", async () => {
+    const report = await trace("helpers.ts", "deadThroughBarrel");
+    expect(places(report.reexports ?? []).map((place) => place.split(":")[0])).toEqual(["src/barrel.ts"]);
+    expect(ReferenceReport.parse(report)).toEqual(report);
+    expect(await trace("helpers.ts", "deadFn")).not.toHaveProperty("reexports");
+  });
+
   it.each([
     ["exports", "public-api.ts", "publicApi"],
     ["main, built from source", "index.ts", "start"],

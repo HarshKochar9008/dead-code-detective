@@ -1,19 +1,19 @@
 import { createHash } from "node:crypto";
-import { constants, accessSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { basename, delimiter, join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { CheckResult, ValidationReport } from "@dcd/contracts";
 import type { Store } from "@dcd/store";
 import { z } from "zod";
 import { removedTestCount } from "./diff.ts";
-import { clearHome, exec } from "./exec.ts";
+import { childPath, clearHome, exec } from "./exec.ts";
+import { type Manager, type ManagerPlace, isNetworkError, managerOf, provide } from "./package-manager.ts";
 import { testCount } from "./test-count.ts";
 import { InfraError, type Integrations } from "./types.ts";
 import type { Worktrees } from "./worktree.ts";
 
 const TAIL_LENGTH = 2_000;
 const LIMITS = { installMs: 10 * 60_000, checkMs: 15 * 60_000 };
-const NETWORK_ERROR = /\b(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|ERR_SOCKET_TIMEOUT)\b/;
 
 type CheckName = CheckResult["name"];
 
@@ -27,59 +27,16 @@ const SCRIPTS: readonly (readonly [CheckName, readonly string[]])[] = [
 
 export interface RunChecksOptions {
   /** Where the target's home folder is made. */
-  dataDir?: string;
+  workDir: string;
   limits?: Partial<typeof LIMITS>;
   signal?: AbortSignal | undefined;
 }
 
-interface Target {
-  dir: string;
-  env: { PATH: string; HOME: string };
+interface Target extends ManagerPlace {
   limits: typeof LIMITS;
-  signal: AbortSignal | undefined;
-}
-
-interface Manager {
-  name: "npm" | "pnpm" | "yarn";
-  install: string[];
 }
 
 const notAvailable = (name: CheckName, tail = ""): CheckResult => ({ name, status: "not-available", ms: 0, tail });
-
-function managerOf(dir: string): Manager {
-  const has = (file: string) => existsSync(join(dir, file));
-  if (has("package-lock.json") || has("npm-shrinkwrap.json")) return { name: "npm", install: ["ci"] };
-  if (has("pnpm-lock.yaml")) return { name: "pnpm", install: ["install", "--frozen-lockfile"] };
-  if (!has("yarn.lock")) return { name: "npm", install: ["install", "--no-package-lock"] };
-  // Only the lockfile of yarn 2 and later has this part, and those versions renamed the flag.
-  const isModern = readFileSync(join(dir, "yarn.lock"), "utf8").includes("__metadata:");
-  return { name: "yarn", install: ["install", isModern ? "--immutable" : "--frozen-lockfile"] };
-}
-
-function isOnPath(program: string, path: string): boolean {
-  return path.split(delimiter).some((folder) => {
-    try {
-      accessSync(join(folder, program), constants.X_OK);
-      return true;
-    } catch {
-      return false;
-    }
-  });
-}
-
-/** Puts a missing package manager on the target's PATH with corepack. Gives what is wrong when that cannot be done. */
-async function provide(manager: Manager["name"], { dir, env, signal }: Target): Promise<string | undefined> {
-  if (isOnPath(manager, env.PATH)) return undefined;
-  const problem = `This repository needs ${manager}, which is not on PATH, and corepack`;
-  if (!isOnPath("corepack", env.PATH)) return `${problem} is not there either`;
-  const bin = join(env.HOME, "bin");
-  mkdirSync(bin, { recursive: true });
-  const args = ["enable", "--install-directory", bin, manager];
-  const { code, out } = await exec("corepack", args, { cwd: dir, env, signal, timeoutMs: 60_000 });
-  if (code !== 0) return `${problem} could not provide it: ${out.trim()}`;
-  env.PATH = `${bin}${delimiter}${env.PATH}`;
-  return undefined;
-}
 
 async function runCheck(target: Target, name: CheckName, cmd: string, args: string[]): Promise<CheckResult> {
   const { dir, env, limits, signal } = target;
@@ -88,7 +45,7 @@ async function runCheck(target: Target, name: CheckName, cmd: string, args: stri
   const { code, out, timedOut } = await exec(cmd, args, { cwd: dir, env, signal, timeoutMs });
   if (timedOut) throw new InfraError(`The check ${name} took longer than its limit of ${timeoutMs / 1000} s`);
   const tail = stripVTControlCharacters(out).trim().slice(-TAIL_LENGTH);
-  if (name === "install" && code !== 0 && NETWORK_ERROR.test(out)) {
+  if (name === "install" && code !== 0 && isNetworkError(out)) {
     throw new InfraError(`The check install could not reach the network: ${tail}`);
   }
   const tests = name === "tests" ? testCount(out) : undefined;
@@ -135,14 +92,11 @@ async function checkAll(target: Target): Promise<CheckResult[]> {
  * Installs what a target needs and runs its own checks. They may change files, so give them a folder of their own. A
  * check that does not end in time is an InfraError, because it says nothing about the code.
  */
-export async function runChecks(
-  dir: string,
-  { dataDir = "data", limits, signal }: RunChecksOptions = {},
-): Promise<CheckResult[]> {
-  const home = resolve(dataDir, "home", basename(dir));
+export async function runChecks(dir: string, { workDir, limits, signal }: RunChecksOptions): Promise<CheckResult[]> {
+  const home = join(workDir, "home", basename(dir));
   await clearHome(home);
   mkdirSync(home, { recursive: true });
-  const env = { PATH: process.env.PATH ?? "", HOME: home };
+  const env = { PATH: childPath(), HOME: home };
   try {
     return await checkAll({ dir, env, limits: { ...LIMITS, ...limits }, signal });
   } finally {
@@ -176,10 +130,10 @@ export function createChecks({ worktrees, save, limits }: ChecksOptions): Pick<I
   async function checksAt(repo: string, commit: string): Promise<CheckResult[]> {
     const id = createHash("sha256").update(`${repo}\0${commit}`).digest("hex").slice(0, 12);
     const name = `checks-${id}`;
-    const { dataDir, signal } = worktrees;
+    const { workDir, signal } = worktrees;
     const dir = await worktrees.freshWorktree(repo, commit, name);
     try {
-      return await runChecks(dir, { dataDir, signal, ...(limits && { limits }) });
+      return await runChecks(dir, { workDir, signal, ...(limits && { limits }) });
     } finally {
       await worktrees.removeWorktree(repo, name);
     }

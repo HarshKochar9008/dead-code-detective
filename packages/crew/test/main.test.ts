@@ -51,13 +51,14 @@ function logText(): string {
 describe("npm run crew", () => {
   it("refuses to start without --fakes, and touches nothing", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await main([], {}, dir)).toBe(1);
+    expect(await main([], { WORK_DIR: join(dir, "work") }, dir)).toBe(1);
     expect(errors.mock.calls.join()).toContain("--fakes");
     expect(readdirSync(dir)).toEqual([]);
   });
 
   it.each([
     ["an unknown option", ["--fake"], {}, "--fake"],
+    ["a work folder inside this project", [], { WORK_DIR: join(import.meta.dirname, "data") }, "is inside this project"],
     ["a setting that is not valid", ["--fakes"], { SHIFT_HOURS: "long" }, "SHIFT_HOURS"],
     ["a step time that is not a number", ["--fakes", "--step-ms", "soon"], {}, "step-ms"],
   ])("explains %s", async (_kind, args, env, text) => {

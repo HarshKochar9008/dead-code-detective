@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { Commit } from "@dcd/contracts";
-import { type ExecResult, clearHome, exec } from "./exec.ts";
+import { type ExecResult, clearHome, endProcessesIn, exec } from "./exec.ts";
 import type { RepoConfig } from "./repos.ts";
 import { InfraError } from "./types.ts";
+import { safeWorkDir } from "./work-dir.ts";
 
 const GIT_TIMEOUT_MS = 10 * 60_000;
 const WORKTREE_NAME = /^[A-Za-z0-9][\w.-]{0,99}$/;
@@ -19,12 +20,19 @@ const SAFE_ARGS = SAFE_CONFIG.flatMap((setting) => ["-c", setting]);
 const SAFE_ENV = { GIT_TERMINAL_PROMPT: "0", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
 
 export interface WorktreesOptions {
-  dataDir: string;
+  /** Refused when packages or a repository above it could take part in what a target does. */
+  workDir: string;
   /** Any other repository is refused. */
   repos: readonly RepoConfig[];
   cloneUrl?: (repo: string) => string;
   gitTimeoutMs?: number;
   signal?: AbortSignal;
+}
+
+interface GitOptions {
+  /** The worktree whose files git uses. */
+  tree?: string;
+  env?: Record<string, string>;
 }
 
 const gitHubUrl = (repo: string) => `https://github.com/${repo}.git`;
@@ -37,15 +45,15 @@ function worktreeOf(records: string, entry: string): string {
 
 /** Local clones of the listed repositories under `repos/`, and folders with one commit of them under `worktrees/`. */
 export class Worktrees {
-  readonly dataDir: string;
+  readonly workDir: string;
   readonly signal: AbortSignal | undefined;
   readonly #repos: ReadonlySet<string>;
   readonly #cloneUrl: (repo: string) => string;
   readonly #gitTimeoutMs: number;
   readonly #recovered = new Map<string, Promise<void>>();
 
-  constructor({ dataDir, repos, cloneUrl = gitHubUrl, gitTimeoutMs = GIT_TIMEOUT_MS, signal }: WorktreesOptions) {
-    this.dataDir = resolve(dataDir);
+  constructor({ workDir, repos, cloneUrl = gitHubUrl, gitTimeoutMs = GIT_TIMEOUT_MS, signal }: WorktreesOptions) {
+    this.workDir = safeWorkDir(workDir);
     this.signal = signal;
     this.#repos = new Set(repos.map(({ repo }) => repo));
     this.#cloneUrl = cloneUrl;
@@ -54,13 +62,15 @@ export class Worktrees {
 
   /** The home folder of everything that runs in a worktree. */
   homeOf(name: string): string {
-    return join(this.dataDir, "home", name);
+    return join(this.workDir, "home", name);
   }
 
   /** Makes the folder again from the commit, without a branch, whatever an earlier run left there. */
   async freshWorktree(repo: string, commit: string, name: string): Promise<string> {
     const path = this.#pathOf(repo, name);
     const at = Commit.parse(commit);
+    // Once more, because the code of an earlier target may have written there.
+    safeWorkDir(dirname(path));
     await this.#ensureCommit(repo, at);
     await this.removeWorktree(repo, name);
     await this.#gitOrThrow(repo, ["worktree", "add", "--quiet", "--detach", "--force", path, at]);
@@ -71,6 +81,7 @@ export class Worktrees {
   async removeWorktree(repo: string, name: string): Promise<void> {
     const path = this.#pathOf(repo, name);
     await clearHome(this.homeOf(name));
+    await endProcessesIn(path);
     rmSync(path, { recursive: true, force: true, maxRetries: 3 });
     // Not `git worktree prune`, which keeps the locked record of a `git worktree add` that was killed.
     const records = join(this.#mirrorOf(repo), "worktrees");
@@ -79,18 +90,26 @@ export class Worktrees {
     }
   }
 
+  /**
+   * Runs git on the files of a worktree and gives what it printed. The clone is named, and not looked up in the
+   * worktree's `.git` file, which whatever ran there may have changed.
+   */
+  gitIn(repo: string, name: string, args: string[], env: Record<string, string> = {}): Promise<string> {
+    return this.#gitOrThrow(repo, args, { tree: this.#pathOf(repo, name), env });
+  }
+
   #pathOf(repo: string, name: string): string {
     if (!this.#repos.has(repo)) throw new Error(`${repo} is not listed in repos.json`);
     if (!WORKTREE_NAME.test(name)) throw new Error(`${JSON.stringify(name)} is not a valid worktree name`);
-    return join(this.dataDir, "worktrees", name);
+    return join(this.workDir, "worktrees", name);
   }
 
   #mirrorOf(repo: string): string {
-    return join(this.dataDir, "repos", `${repo}.git`);
+    return join(this.workDir, "repos", `${repo}.git`);
   }
 
   #gitHomeOf(repo: string): string {
-    return join(this.dataDir, "git-home", repo);
+    return join(this.workDir, "git-home", repo);
   }
 
   async #ensureCommit(repo: string, commit: string): Promise<void> {
@@ -127,18 +146,20 @@ export class Worktrees {
     throw PERMANENT.test(out) ? new Error(message) : new InfraError(message);
   }
 
-  async #gitOrThrow(repo: string, args: string[]): Promise<void> {
-    const { code, out } = await this.#git(repo, args);
+  async #gitOrThrow(repo: string, args: string[], options?: GitOptions): Promise<string> {
+    const { code, out } = await this.#git(repo, args, options);
     if (code !== 0) throw new Error(`git ${args[0]} failed for ${repo}: ${out.trim()}`);
+    return out.trim();
   }
 
   /** Always names the clone: git would otherwise look for one in the folders above, and find our own repository. */
-  async #git(repo: string, args: string[]): Promise<ExecResult> {
+  async #git(repo: string, args: string[], { tree, env }: GitOptions = {}): Promise<ExecResult> {
     const home = this.#gitHomeOf(repo);
-    const result = await exec("git", [...SAFE_ARGS, `--git-dir=${this.#mirrorOf(repo)}`, ...args], {
-      cwd: home,
+    const where = [`--git-dir=${this.#mirrorOf(repo)}`, ...(tree === undefined ? [] : [`--work-tree=${tree}`])];
+    const result = await exec("git", [...SAFE_ARGS, ...where, ...args], {
+      cwd: tree ?? home,
       timeoutMs: this.#gitTimeoutMs,
-      env: { ...SAFE_ENV, HOME: home },
+      env: { ...env, ...SAFE_ENV, HOME: home },
       signal: this.signal,
     });
     if (!result.timedOut) return result;

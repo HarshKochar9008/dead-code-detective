@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { ActivityEvent } from "@dcd/contracts";
+import { readWorkDir } from "@dcd/integrations";
 import { openStore } from "@dcd/store";
 import { type CrewConfig, readConfig } from "./config.ts";
 import { extendDeps } from "./deps.ts";
@@ -73,7 +74,11 @@ async function runFakes(root: string, config: CrewConfig, stepMs: number): Promi
 export async function main(args: string[], env: NodeJS.ProcessEnv = process.env, root = process.cwd()): Promise<number> {
   try {
     const { fakes, stepMs } = readArgs(args);
-    if (!fakes) throw new Error(NOT_READY);
+    if (!fakes) {
+      // The fakes check out nothing, so only real work needs this folder.
+      readWorkDir(env);
+      throw new Error(NOT_READY);
+    }
     await runFakes(root, readConfig(env), stepMs);
     return 0;
   } catch (error) {

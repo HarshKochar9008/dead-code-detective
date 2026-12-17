@@ -4,20 +4,31 @@ import { z } from "zod";
 export const MAX_SHIFT_HOURS = 24;
 
 const Count = z.coerce.number().int().nonnegative();
+/** A path like `./tirion` would name a file of the repository that Tirion runs in. */
+const Program = z.string().regex(/^(?:\/.*|[^/]+)$/, "must be a name on PATH or an absolute path");
 
 export const CrewConfig = z.strictObject({
   shiftHours: z.coerce.number().positive().max(MAX_SHIFT_HOURS).default(7),
   maxModelCalls: Count.default(400),
   maxTirionRuns: Count.default(40),
   maxOpenPrs: Count.default(10),
+  tirionBin: Program.default("tirion"),
+  tirionTimeoutS: Count.positive().default(600),
+  maxTirionRequests: Count.positive().default(25),
+  crewEmail: z.email().default("noreply@dead-code-detective.invalid"),
 });
 export type CrewConfig = z.infer<typeof CrewConfig>;
 
+/** None of ours starts with TIRION_, because Tirion is given every variable that does. */
 const ENV_NAMES: Record<keyof CrewConfig, string> = {
   shiftHours: "SHIFT_HOURS",
   maxModelCalls: "MAX_MODEL_CALLS",
   maxTirionRuns: "MAX_TIRION_RUNS",
   maxOpenPrs: "MAX_OPEN_PRS",
+  tirionBin: "CLEANER_BIN",
+  tirionTimeoutS: "CLEANER_TIMEOUT_S",
+  maxTirionRequests: "CLEANER_MAX_REQUESTS",
+  crewEmail: "CREW_EMAIL",
 };
 
 /** Reads the limits from the environment. One that is missing or empty gets its default from `.env.example`. */

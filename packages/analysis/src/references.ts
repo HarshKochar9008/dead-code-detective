@@ -9,10 +9,12 @@ import {
   compilerUses,
   exportedNames,
   findDefinition,
+  foundReferences,
   isDefinedBy,
   isPassedOn,
   isWholeModule,
   isWithin,
+  reexportsAmong,
 } from "./exports.ts";
 import type { KnipOptions } from "./knip.ts";
 import { type ModuleUse, type Place, canLoadFile, canLoadPackage, filesLoading } from "./modules.ts";
@@ -28,6 +30,7 @@ interface Evidence {
   hidden: Place[];
   dynamicReach: boolean;
   entryPoint: boolean;
+  reexports?: Place[];
 }
 
 function capped(refs: Ref[]): Ref[] {
@@ -36,7 +39,7 @@ function capped(refs: Ref[]): Ref[] {
 }
 
 function toReport({ repo }: Project, key: string, evidence: Evidence): ReferenceReport {
-  const { uses, mentions, hidden, dynamicReach, entryPoint } = evidence;
+  const { uses, mentions, hidden, dynamicReach, entryPoint, reexports = [] } = evidence;
   const inTests = uses.filter(({ path }) => isTestFile(path));
   const elsewhere = uses.filter(({ path }) => !isTestFile(path));
   return {
@@ -48,6 +51,7 @@ function toReport({ repo }: Project, key: string, evidence: Evidence): Reference
     dynamicReach,
     entryPoint,
     unresolved: capped([...toRefs(repo, hidden), ...mentions.unresolved]),
+    ...(reexports.length > 0 && { reexports: capped(toRefs(repo, reexports)) }),
   };
 }
 
@@ -137,9 +141,12 @@ async function traceExport(project: Project, candidate: Candidate, options: Knip
   const skip = (place: Place) => definition !== undefined && isWithin(definition, place);
   const mentions = mentionsOfExport(project, symbol, definition, skip);
   const loaders = definition && isWholeModule(definition) ? modules.uses.filter((use) => use.target === path) : [];
-  const uses = definition ? compilerUses(repo, compiler, definition, [...mentions.used, ...loaders]) : [];
+  // `findReferences` misses some uses that are found by name, such as all those of `module.exports = { name }`.
+  const found = definition ? [...foundReferences(repo, compiler, definition), ...mentions.used, ...loaders] : [];
+  const uses = definition ? compilerUses(compiler, definition, found) : [];
   return {
     uses: uses.filter((use) => counts(use.path)),
+    reexports: definition ? reexportsAmong(compiler, definition, found).filter((each) => counts(each.path)) : [],
     mentions,
     hidden: [
       ...(definition ? [] : [startOf(path)]),
