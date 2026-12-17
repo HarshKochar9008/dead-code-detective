@@ -1,6 +1,7 @@
 import { type MouseEvent, useState } from "react";
 import { flushSync } from "react-dom";
 import logoUrl from "./assets/logo.png";
+import markUrl from "./assets/mark.png";
 
 export type Theme = "light" | "dark";
 
@@ -33,7 +34,7 @@ function currentTheme(): Theme {
   return document.documentElement.classList.contains("dark") ? "dark" : "light";
 }
 
-function calm(): boolean {
+export function calm(): boolean {
   return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 }
 
@@ -74,14 +75,17 @@ export function ThemeToggle({ className = "" }: Readonly<{ className?: string }>
   );
 }
 
-/** The 007 Detective mark, drawn in the text colour: black on the light theme, white on the dark one. */
-export function Logo({ className = "" }: Readonly<{ className?: string }>) {
-  const mask = `url(${logoUrl})`;
+/**
+ * The 007 Detective logo, drawn in the text colour: black on the light theme, white on the dark one. `mark` leaves out the
+ * word Detective.
+ */
+export function Logo({ className = "", mark = false }: Readonly<{ className?: string; mark?: boolean }>) {
+  const mask = `url(${mark ? markUrl : logoUrl})`;
   return (
     <span
       role="img"
-      aria-label="007 Detective"
-      className={`block aspect-[258/113] bg-ink ${className}`}
+      aria-label={mark ? "007" : "007 Detective"}
+      className={`block bg-ink ${mark ? "aspect-[256/82]" : "aspect-[258/113]"} ${className}`}
       style={{ maskImage: mask, WebkitMaskImage: mask, maskSize: "contain", maskRepeat: "no-repeat", maskPosition: "center" }}
     />
   );

@@ -1,7 +1,8 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { type Board, EMPTY, type Mark, cellDirection, outcomeOf, owlMove, place, winnerOf } from "./game.ts";
 import type { Mood } from "./owl.ts";
-import { Logo, ThemeToggle } from "../theme.tsx";
+import { GunLogo } from "../shot.tsx";
+import { ThemeToggle } from "../theme.tsx";
 
 const OwlScene = lazy(() => import("./OwlScene.tsx"));
 
@@ -137,7 +138,7 @@ export function Landing({ onEnter }: Readonly<{ onEnter: () => void }>) {
       </nav>
       <main className="flex flex-col">
         <div className="flex items-center justify-between gap-4">
-          <Logo className="w-24 sm:w-28" />
+          <GunLogo />
           <p className="label hidden text-muted sm:block">Overnight · Local · Never merges</p>
           <ThemeToggle />
         </div>

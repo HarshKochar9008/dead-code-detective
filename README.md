@@ -145,6 +145,11 @@ the choice is remembered, and the first visit follows the system. The mark is dr
 the light theme and white on the dark one. Every screen works down to a 390 px phone with no sideways scrolling. All fonts
 and images are served by the API itself.
 
+The 007 mark is also a gun. On the front door each click fires a bullet across the screen with a gunshot and a recoil, at
+most once a second. In the dashboard the mark fires once, the page blurs away, and the front door opens at two seconds.
+With reduced motion only the sound plays, or the front door opens at once. The sound is served by the API like every other
+file, which is why its content security policy allows `media-src 'self'`.
+
 The first visit in a browser tab opens on a front door that fits one screen: the name, one sentence, and the night owl, a
 robot owl in 3D (three.js, loaded only there) reading a book above a game of noughts and crosses. A win or a draw unlocks
 "Enter the Command Centre"; "Skip to the dashboard" always works. Then there are three screens:

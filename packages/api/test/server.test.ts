@@ -77,7 +77,7 @@ describe("every answer", () => {
   it.each(["/", "/api/status", "/api/nothing"])("to %s has the security headers", async (url) => {
     const { headers } = await bench.api.inject({ url, headers: { host: HOST } });
     const policy = String(headers["content-security-policy"]);
-    for (const rule of ["default-src 'none'", "script-src 'self'", "connect-src 'self'", "frame-ancestors 'none'"]) {
+    for (const rule of ["default-src 'none'", "script-src 'self'", "connect-src 'self'", "media-src 'self'", "frame-ancestors 'none'"]) {
       expect(policy).toContain(rule);
     }
     expect(policy).not.toContain("unsafe");

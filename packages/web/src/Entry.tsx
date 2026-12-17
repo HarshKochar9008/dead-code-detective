@@ -15,7 +15,18 @@ function hasEntered(): boolean {
 
 export function Entry() {
   const [entered, setEntered] = useState(hasEntered);
-  if (entered) return <App />;
+  const [returned, setReturned] = useState(false);
+  const home = () => {
+    try {
+      sessionStorage.removeItem(ENTERED_KEY);
+    } catch {
+      // Nothing was stored, so there is nothing to forget.
+    }
+    setReturned(true);
+    setEntered(false);
+    scrollTo(0, 0);
+  };
+  if (entered) return <App onHome={home} />;
   const enter = () => {
     try {
       sessionStorage.setItem(ENTERED_KEY, "yes");
@@ -25,5 +36,9 @@ export function Entry() {
     setEntered(true);
     scrollTo(0, 0);
   };
-  return <Landing onEnter={enter} />;
+  return (
+    <div className={returned ? "page-in" : ""}>
+      <Landing onEnter={enter} />
+    </div>
+  );
 }
