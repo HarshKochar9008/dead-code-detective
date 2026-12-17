@@ -19,22 +19,22 @@ import { type ReactNode, useCallback } from "react";
 import { api } from "../api.ts";
 import { useResource } from "../live.tsx";
 import { findingHref } from "../route.ts";
-import { ActionLink, Badge, Code, ConfidenceMark, Dot, Facts, Loaded, Metric, PrLink, Section, type Tone, clockOf, momentOf } from "../ui.tsx";
+import { ActionLink, Badge, Code, ConfidenceMark, Dot, Facts, FileTile, Loaded, Metric, PartsBar, PrLink, Section, type Tone, clockOf, momentOf } from "../ui.tsx";
 
 /** Beyond this many, a list folds the rest away, so that one long list does not push the report down. */
 const FOLDED = 3;
 
 /** A list whose items beyond `shown` are folded away. */
 function List<Item>({ items, none, shown = Infinity, children }: Readonly<{ items: Item[]; none: string; shown?: number; children: (item: Item) => ReactNode }>) {
-  if (items.length === 0) return <p className="text-sm text-muted">{none}</p>;
+  if (items.length === 0) return <p className="caption">{none}</p>;
   const rest = items.slice(shown);
   return (
     <>
-      <ul className="divide-y divide-line">{items.slice(0, shown).map(children)}</ul>
+      <ul>{items.slice(0, shown).map(children)}</ul>
       {rest.length > 0 && (
         <details className="mt-2">
-          <summary className="py-2 text-sm font-semibold text-accent-strong">Show {rest.length} more</summary>
-          <ul className="divide-y divide-line">{rest.map(children)}</ul>
+          <summary className="py-2 text-sm font-medium underline decoration-line-strong underline-offset-4">Show {rest.length} more</summary>
+          <ul>{rest.map(children)}</ul>
         </details>
       )}
     </>
@@ -43,12 +43,15 @@ function List<Item>({ items, none, shown = Infinity, children }: Readonly<{ item
 
 function Place({ symbols, path, repo }: Readonly<{ symbols: string[]; path: string | null; repo: string }>) {
   return (
-    <span className="min-w-0">
-      {symbols.length > 0 && <span className="block truncate font-mono text-sm font-semibold">{symbols.join(", ")}</span>}
-      <span className="block truncate text-xs text-muted">
-        {path ?? ""}
-        {path ? " · " : ""}
-        {repo}
+    <span className="flex min-w-0 items-center gap-4">
+      <FileTile path={path ?? ""} />
+      <span className="min-w-0">
+        {symbols.length > 0 && <span className="block truncate font-medium">{symbols.join(", ")}</span>}
+        <span className="caption block truncate">
+          {path ?? ""}
+          {path ? " · " : ""}
+          {repo}
+        </span>
       </span>
     </span>
   );
@@ -64,7 +67,7 @@ function patchText(patch: OpenDecision["patch"]): string {
   return `The patch removes ${count(patch.removed, "line")} and adds ${patch.added}. ${checksText(patch.checksOk)}`;
 }
 
-const ITEM = "py-3 first:pt-0 last:pb-0";
+const ITEM = "py-3";
 
 function DecisionItem({ decision }: Readonly<{ decision: OpenDecision }>) {
   const first = decision.findingKeys[0];
@@ -79,7 +82,7 @@ function DecisionItem({ decision }: Readonly<{ decision: OpenDecision }>) {
           </ActionLink>
         )}
       </span>
-      <p className="col-span-2 text-sm text-muted">
+      <p className="caption col-span-2 pl-14">
         {sentence(decision.reasons.join("; "))} {patchText(decision.patch)}
       </p>
     </li>
@@ -175,15 +178,12 @@ function nextSteps(report: Report): Step[] {
 function NextSteps({ report }: Readonly<{ report: Report }>) {
   const steps = nextSteps(report).map((step, place) => ({ ...step, place }));
   return (
-    <section aria-labelledby="next-steps" className="rounded-lg border border-accent/30 bg-tint p-5">
-      <h2 id="next-steps" className="flex items-center gap-2">
-        <Dot tone="info" />
-        Next steps
-      </h2>
+    <section aria-labelledby="next-steps" className="rounded-lg bg-soft p-6">
+      <h2 id="next-steps">Next steps</h2>
       {steps.length === 0 ? (
         <p className="mt-3 text-sm">Nothing needs you. The crew goes on at the next shift.</p>
       ) : (
-        <ol className="mt-3 space-y-2.5 text-sm">
+        <ol className="mt-4 space-y-3 text-sm">
           {steps.map((step) => (
             <li key={step.place} className="flex gap-3">
               <span className="mt-1.5">
@@ -203,49 +203,76 @@ function Summary({ report }: Readonly<{ report: Report }>) {
   const ended = night.endedAt !== null;
   return (
     <header>
-      <p className="label text-muted">Morning report · Shift {shiftId}</p>
-      <h1 className="mt-2 max-w-4xl">
+      <h1 className="max-w-4xl">
         {fake && "FAKE: "}
         {countAre(counts.readyPrs, "pull request")} ready for review. {countAre(decisions.length, "change")} waiting for your decision.
       </h1>
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
+      <p className="caption mt-2">{foundText(report)}</p>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         <Badge tone={ended ? "success" : "info"} dot>
           {ended ? "Shift complete" : "Still under way"}
         </Badge>
-        {night.interruptions.length > 0 && <Badge tone="warning">{count(night.interruptions.length, "interruption")}</Badge>}
+        {night.interruptions.length > 0 && (
+          <Badge tone="warning" dot>
+            {count(night.interruptions.length, "interruption")}
+          </Badge>
+        )}
         {repos.map(({ repo }) => (
           <Badge key={repo}>{repo}</Badge>
         ))}
-        <span>Written at {momentOf(report.generatedAt)}.</span>
+        <span className="caption ml-1">
+          Shift {shiftId}, written at {momentOf(report.generatedAt)}.
+        </span>
       </div>
-      <p className="mt-3 max-w-3xl">{foundText(report)}</p>
     </header>
   );
 }
 
-function checksTone({ tested, failed }: Night["patches"]): Tone {
-  if (tested === 0) return "neutral";
-  return failed > 0 ? "warning" : "success";
+function Overview({ report }: Readonly<{ report: Report }>) {
+  const { counts, night } = report;
+  const { tested, passed, failed } = night.patches;
+  return (
+    <div className="mt-10 grid gap-x-16 gap-y-8 border-b border-line pb-10 lg:grid-cols-[auto_1fr] lg:items-end">
+      <div>
+        <p className="display text-[5.5rem] leading-[0.9]">{counts.readyPrs}</p>
+        <p className="caption mt-3 text-base">{counts.readyPrs === 1 ? "pull request" : "pull requests"} ready for review</p>
+      </div>
+      <div>
+        <p className="mb-4 text-[0.9375rem]">
+          <span className={`display text-2xl ${failed > 0 ? "text-warning-ink" : "text-success-ink"}`}>
+            {passed}/{tested}
+          </span>{" "}
+          <span className="text-muted">patches kept the checks as good as before</span>
+        </p>
+        <PartsBar
+          label="Patches tested"
+          parts={[
+            { value: passed, label: "as good as before", tone: "success" },
+            { value: failed, label: "worse", tone: "critical" },
+          ]}
+        />
+      </div>
+    </div>
+  );
 }
 
-function Metrics({ report }: Readonly<{ report: Report }>) {
-  const { counts, decisions, night } = report;
-  const { tested, passed, failed } = night.patches;
+function Figures({ report }: Readonly<{ report: Report }>) {
+  const { counts, decisions } = report;
   const patched = decisions.filter(({ patch }) => patch !== null);
   const removable = patched.reduce((sum, { patch }) => sum + (patch?.removed ?? 0), 0);
   return (
-    <ul aria-label="Shift figures" className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <ul aria-label="Shift figures" className="grid grid-cols-2 gap-y-6 border-b border-line py-8 md:grid-cols-4 md:divide-x md:divide-line md:[&>li]:px-8 md:[&>li:first-child]:pl-0">
       <li>
-        <Metric value={`${passed}/${tested}`} label="Checks held" hint={`Patches as good as before; ${failed} worse`} tone={checksTone(night.patches)} />
+        <Metric value={counts.dead} label="Potentially dead" hint={`${counts.found} found`} tone="warning" />
       </li>
       <li>
-        <Metric value={counts.dead} label="Potentially dead" hint={`${counts.found} found, ${counts.kept} kept`} />
+        <Metric value={removable} label="Lines ready to remove" hint={`from ${count(patched.length, "change")}`} />
       </li>
       <li>
-        <Metric value={removable} label="Lines ready to remove" hint={`From ${count(patched.length, "change")} waiting for you`} tone="info" />
+        <Metric value={decisions.length} label="Pending reviews" hint="need your decision" tone={decisions.length > 0 ? "critical" : "neutral"} />
       </li>
       <li>
-        <Metric value={decisions.length} label="Pending reviews" hint={`${counts.readyPrs} PRs ready`} tone={decisions.length > 0 ? "critical" : "neutral"} />
+        <Metric value={counts.kept} label="Kept" hint="safe to ignore" tone="success" />
       </li>
     </ul>
   );
@@ -259,7 +286,7 @@ function CriticalRow({ item }: Readonly<{ item: CriticalItem }>) {
     return (
       <li className={ITEM}>
         <Place {...failure} />
-        <p className="mt-1 text-sm">
+        <p className="mt-1 pl-14 text-sm text-critical-ink">
           {PROBLEM_WORDS[failure.problem]}. {failure.reason}
         </p>
       </li>
@@ -268,7 +295,7 @@ function CriticalRow({ item }: Readonly<{ item: CriticalItem }>) {
   return (
     <li className={ITEM}>
       <Place symbols={item.pr.symbols} path={item.pr.path} repo={item.pr.repo} />
-      <p className="mt-1 text-sm">SonarQube failed on pull request #{item.pr.number}.</p>
+      <p className="mt-1 pl-14 text-sm text-critical-ink">SonarQube failed on pull request #{item.pr.number}.</p>
     </li>
   );
 }
@@ -283,31 +310,31 @@ function Body({ report }: Readonly<{ report: Report }>) {
   return (
     <>
       <Summary report={report} />
-      <Metrics report={report} />
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <Section title="Critical" count={critical.length} tone="critical">
+      <Overview report={report} />
+      <Figures report={report} />
+      <div className="grid gap-x-12 gap-y-12 pt-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="space-y-12">
+          <Section title="Critical" count={critical.length} note="failed, blocked or refused by SonarQube">
             <List items={critical} none="Nothing failed.">
               {(item) => <CriticalRow key={criticalKey(item)} item={item} />}
             </List>
           </Section>
-          <Section title="Needs review" count={decisions.length} tone="warning">
+          <Section title="Needs review" count={decisions.length} note="approve or keep each change">
             <List items={decisions} none="Nothing waits for your decision.">
               {(decision) => <DecisionItem key={decision.unitKey} decision={decision} />}
             </List>
           </Section>
-          <Section title="Pull requests" count={pullRequests.length} tone="info">
+          <Section title="Pull requests" count={pullRequests.length} note="drafts on GitHub">
             <List items={pullRequests} none="None.">
               {(pr) => <PrItem key={pr.url} pr={pr} />}
             </List>
           </Section>
-          <Section title="Safe to ignore" count={kept.length} tone="success">
-            <p className="-mt-2 mb-3 text-xs text-muted">Kept: the evidence or a person says they are in use.</p>
+          <Section title="Safe to ignore" count={kept.length} note="the evidence or a person says they are in use">
             <List items={kept} none="Nothing." shown={FOLDED}>
               {(item) => (
                 <li key={item.key} className={`grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-4 ${ITEM}`}>
                   <Place symbols={[item.symbol]} path={item.path} repo={item.repo} />
-                  <span className="text-sm text-muted">{item.reasons.join("; ") || "No reason was stored."}</span>
+                  <span className="caption">{item.reasons.join("; ") || "No reason was stored."}</span>
                 </li>
               )}
             </List>
@@ -318,14 +345,14 @@ function Body({ report }: Readonly<{ report: Report }>) {
                 {(unit) => (
                   <li key={unit.unitKey} className={ITEM}>
                     <Place {...unit} />
-                    <p className="mt-1 text-sm text-muted">{unit.reason}</p>
+                    <p className="caption mt-1 pl-14">{unit.reason}</p>
                   </li>
                 )}
               </List>
             </Section>
           )}
         </div>
-        <div className="space-y-6">
+        <div className="space-y-10 lg:border-l lg:border-line lg:pl-12">
           <NextSteps report={report} />
           <Section title="How the night went">
             <NightFacts night={night} />

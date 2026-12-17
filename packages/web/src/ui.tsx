@@ -38,14 +38,14 @@ export function Time({ iso, withSeconds = false }: Readonly<{ iso: string; withS
 }
 
 /** A link inside the dashboard, which changes the screen without loading the page again. */
-export function Link({ href, children, className }: Readonly<{ href: string; children: ReactNode; className?: string }>) {
+export function Link({ href, children, className, title }: Readonly<{ href: string; children: ReactNode; className?: string; title?: string }>) {
   const follow = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     navigate(href);
   };
   return (
-    <a href={href} onClick={follow} className={className}>
+    <a href={href} onClick={follow} className={className} title={title}>
       {children}
     </a>
   );
@@ -73,17 +73,17 @@ export function PrLink({ number, url }: Readonly<{ number: number; url: string }
 
 export type Tone = "neutral" | "info" | "success" | "warning" | "critical";
 
-const BADGE_TONES: Record<Tone, string> = {
-  neutral: "border-line bg-paper text-muted",
-  info: "border-tint bg-tint text-accent-strong",
-  success: "border-success-soft bg-success-soft text-success-ink",
-  warning: "border-warning-soft bg-warning-soft text-warning-ink",
-  critical: "border-critical-soft bg-critical-soft text-critical-ink",
+const TEXT_TONES: Record<Tone, string> = {
+  neutral: "text-muted",
+  info: "text-ink",
+  success: "text-success-ink",
+  warning: "text-warning-ink",
+  critical: "text-critical-ink",
 };
 
 const DOT_TONES: Record<Tone, string> = {
   neutral: "bg-line-strong",
-  info: "bg-accent",
+  info: "bg-ink",
   success: "bg-success",
   warning: "bg-warning",
   critical: "bg-critical",
@@ -99,25 +99,39 @@ export function Dot({ tone, pulse = false }: Readonly<{ tone: Tone; pulse?: bool
   );
 }
 
+/** A soft grey pill. A tone colours its dot and, for a warning or worse, its words. */
 export function Badge({ tone = "neutral", dot = false, children }: Readonly<{ tone?: Tone; dot?: boolean; children: ReactNode }>) {
+  const words = tone === "neutral" || tone === "info" ? "text-ink" : TEXT_TONES[tone];
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${BADGE_TONES[tone]}`}>
+    <span className={`inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-soft px-3 py-1 text-sm ${words}`}>
       {dot && <Dot tone={tone} />}
       {children}
     </span>
   );
 }
 
-const CONFIDENCE_TONES: Record<Confidence, Tone> = { high: "success", medium: "warning", low: "critical" };
+const LEVELS: Record<Confidence, number> = { high: 3, medium: 2, low: 1 };
 const LABELS: Record<Confidence, string> = { high: "High", medium: "Medium", low: "Low" };
 
-/** How sure the crew is that the code is dead, in words and a colour that repeats them. */
+/** Three bars, as many filled as the level, with the level in words. */
+function Bars({ level }: Readonly<{ level: number }>) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 12 12" className="size-3.5">
+      {[1, 2, 3].map((step) => (
+        <rect key={step} x={step * 4 - 4} y={12 - step * 3.5} width="2.6" height={step * 3.5} rx="0.8" className={step <= level ? "fill-ink" : "fill-line-strong"} />
+      ))}
+    </svg>
+  );
+}
+
+/** How sure the crew is that the code is dead. */
 export function ConfidenceMark({ confidence, compact = false }: Readonly<{ confidence: Confidence | null; compact?: boolean }>) {
   if (confidence === null) return <Badge>No confidence</Badge>;
   // In a list, the word "confidence" is left to screen readers so that the row stays on one line.
   const noun = compact ? <span className="sr-only"> confidence</span> : " confidence";
   return (
-    <Badge tone={CONFIDENCE_TONES[confidence]} dot>
+    <Badge>
+      <Bars level={LEVELS[confidence]} />
       <span>
         {LABELS[confidence]}
         {noun}
@@ -127,19 +141,29 @@ export function ConfidenceMark({ confidence, compact = false }: Readonly<{ confi
 }
 
 export function Code({ children }: Readonly<{ children: ReactNode }>) {
-  return <code className="rounded-sm bg-paper px-1 py-px font-mono text-[0.85em]">{children}</code>;
+  return <code className="rounded-sm bg-soft px-1 py-px font-mono text-[0.85em]">{children}</code>;
+}
+
+/** A tile with a file's extension, in the place a list would put a picture. */
+export function FileTile({ path }: Readonly<{ path: string }>) {
+  const extension = /\.([a-z]+)$/i.exec(path)?.[1]?.slice(0, 3).toUpperCase() ?? "";
+  return (
+    <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-md bg-soft font-mono text-xs font-semibold text-muted">
+      {extension || "·"}
+    </span>
+  );
 }
 
 const NOTICE_TONES = {
-  warning: "border-warning bg-warning-soft text-warning-ink",
-  critical: "border-critical bg-critical-soft text-critical-ink",
-  info: "border-accent bg-tint text-ink",
+  warning: "bg-warning-soft text-warning-ink",
+  critical: "bg-critical-soft text-critical-ink",
+  info: "bg-soft text-ink",
 } as const;
 
-/** A message with a coloured edge. Its role is set by whoever uses it. */
+/** A message on a soft fill. Its role is set by whoever uses it. */
 export function Notice({ tone, role, children }: Readonly<{ tone: keyof typeof NOTICE_TONES; role?: "alert" | "status"; children: ReactNode }>) {
   return (
-    <div role={role} className={`rounded-md border border-l-4 px-4 py-3 text-sm ${NOTICE_TONES[tone]}`}>
+    <div role={role} className={`rounded-lg px-4 py-3 text-sm ${NOTICE_TONES[tone]}`}>
       {children}
     </div>
   );
@@ -169,8 +193,7 @@ export function Loaded<Data>({ resource, what, children }: Readonly<{ resource: 
       );
     }
     return (
-      <p role="status" className="flex items-center gap-2 text-sm text-muted">
-        <Dot tone="info" pulse />
+      <p role="status" className="caption">
         Loading {what}…
       </p>
     );
@@ -183,29 +206,30 @@ export function Loaded<Data>({ resource, what, children }: Readonly<{ resource: 
   );
 }
 
-/** A card with a heading, an optional count and an optional action at the right. */
+/** A titled part of a page, with an optional count, note and action at the right. No box around it. */
 export function Section({
   title,
   children,
   className = "",
   count,
+  note,
   action,
-  tone,
-}: Readonly<{ title: ReactNode; children: ReactNode; className?: string; count?: number; action?: ReactNode; tone?: Tone }>) {
+}: Readonly<{ title: ReactNode; children: ReactNode; className?: string; count?: number; note?: ReactNode; action?: ReactNode }>) {
   return (
-    <section className={`card p-5 ${className}`}>
-      <header className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2">
-          {tone && <Dot tone={tone} />}
+    <section className={className}>
+      <header className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h2>
           {title}
-          {count !== undefined && (
-            <Badge tone={count > 0 && tone ? tone : "neutral"}>
-              <span className="sr-only">: </span>
-              {count}
-            </Badge>
-          )}
+          {count !== undefined && <span className="sr-only">: {count}</span>}
         </h2>
-        {action}
+        {(count !== undefined || note) && (
+          <p aria-hidden={note ? undefined : true} className="caption border-l border-line pl-4">
+            {count !== undefined && <span className="font-semibold text-ink">{count} total</span>}
+            {count !== undefined && note ? ", " : ""}
+            {note}
+          </p>
+        )}
+        {action && <div className="ml-auto">{action}</div>}
       </header>
       {children}
     </section>
@@ -218,48 +242,97 @@ export function Facts({ rows }: Readonly<{ rows: [string, ReactNode][] }>) {
     <dl className="grid grid-cols-[minmax(7.5rem,auto)_1fr] text-sm">
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
-          <dt className="label border-b border-line py-2.5 pr-4 text-muted">{label}</dt>
-          <dd className="border-b border-line py-2">{value}</dd>
+          <dt className="caption border-b border-line py-2.5 pr-4">{label}</dt>
+          <dd className="border-b border-line py-2.5">{value}</dd>
         </div>
       ))}
     </dl>
   );
 }
 
-// Written out in full, because Tailwind only makes the classes it can read in the source.
-const METRIC_EDGES: Record<Tone, string> = {
-  neutral: "border-t-line",
-  info: "border-t-accent",
-  success: "border-t-success",
-  warning: "border-t-warning",
-  critical: "border-t-critical",
-};
-
-const METRIC_NUMBERS: Record<Tone, string> = {
-  neutral: "text-ink",
-  info: "text-accent-strong",
-  success: "text-success-ink",
-  warning: "text-warning-ink",
-  critical: "text-critical-ink",
-};
-
-/** A number that matters, with a coloured edge when it asks for attention. */
+/** A figure with its name above and a short note beside it, set in a row of figures split by thin lines. */
 export function Metric({ value, label, tone = "neutral", hint }: Readonly<{ value: ReactNode; label: string; tone?: Tone; hint?: ReactNode }>) {
   return (
-    <div className={`card border-t-[3px] p-4 transition-shadow hover:shadow-raised ${METRIC_EDGES[tone]}`}>
-      <p className="label text-muted">{label}</p>
-      <p className={`display mt-2 text-3xl ${METRIC_NUMBERS[tone]}`}>{value}</p>
-      {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
+    <div className="h-full py-1">
+      <p className="text-[0.9375rem]">{label}</p>
+      <p className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <span className="display text-[2rem] leading-none">{value}</span>
+        {hint && <span className={`text-sm ${TEXT_TONES[tone]}`}>{hint}</span>}
+      </p>
+    </div>
+  );
+}
+
+export interface Part {
+  value: number;
+  label: string;
+  tone: Tone;
+}
+
+const BAR_TONES: Record<Tone, string> = {
+  neutral: "bg-soft",
+  info: "bg-ink",
+  success: "bg-success",
+  warning: "bg-warning",
+  critical: "bg-critical",
+};
+
+/** One bar split into parts by size, with a key under it. The key carries the numbers; the bar only shows them. */
+export function PartsBar({ parts, label }: Readonly<{ parts: Part[]; label: string }>) {
+  const total = parts.reduce((sum, { value }) => sum + value, 0);
+  return (
+    <figure>
+      <div aria-hidden="true" className="flex h-12 w-full gap-1 overflow-hidden rounded-lg bg-soft">
+        {total > 0 &&
+          parts
+            .filter(({ value }) => value > 0)
+            .map((part) => <span key={part.label} className={`h-full first:rounded-l-lg last:rounded-r-lg ${BAR_TONES[part.tone]}`} style={{ width: `${(part.value / total) * 100}%` }} />)}
+      </div>
+      <figcaption className="caption mt-3 flex flex-wrap gap-x-5 gap-y-1">
+        <span className="sr-only">{label}: </span>
+        {parts.map((part) => (
+          <span key={part.label} className="inline-flex items-center gap-2">
+            <span aria-hidden="true" className={`size-2.5 rounded-sm ${part.tone === "neutral" ? "bg-line-strong" : BAR_TONES[part.tone]}`} />
+            <span>
+              <span className="font-semibold text-ink">{part.value}</span> {part.label}
+            </span>
+          </span>
+        ))}
+      </figcaption>
+    </figure>
+  );
+}
+
+/** Two or more choices side by side, one of them pressed. */
+export function Segmented<Value extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: Readonly<{ label: string; options: { value: Value; label: string }[]; value: Value; onChange: (value: Value) => void }>) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex rounded-full border border-line p-1">
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={option.value === value}
+          onClick={() => onChange(option.value)}
+          className={`rounded-full px-4 py-1.5 text-sm transition ${option.value === value ? "bg-ink text-white" : "text-muted hover:text-ink"}`}
+        >
+          {option.label}
+        </button>
+      ))}
     </div>
   );
 }
 
 const BUTTON =
-  "inline-flex h-10 items-center justify-center gap-2 rounded-md border px-4 text-sm font-semibold whitespace-nowrap transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium whitespace-nowrap transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40";
 
 const BUTTON_LOOKS = {
-  primary: "border-accent bg-accent text-white enabled:hover:border-accent-strong enabled:hover:bg-accent-strong",
-  secondary: "border-line-strong bg-sheet text-ink enabled:hover:border-ink",
+  primary: "bg-ink text-white enabled:hover:bg-black",
+  secondary: "border border-line-strong bg-sheet text-ink enabled:hover:border-ink",
 } as const;
 
 export function Button({
@@ -282,12 +355,12 @@ export function Button({
   );
 }
 
-/** A link that looks like a small secondary button, for actions such as Review. */
+/** A link that looks like a small pill, for actions such as Review. */
 export function ActionLink({ href, children }: Readonly<{ href: string; children: ReactNode }>) {
   return (
     <Link
       href={href}
-      className="inline-flex h-8 items-center rounded-md border border-line-strong bg-sheet px-3 text-sm font-semibold text-ink no-underline transition hover:border-accent hover:text-accent-strong hover:no-underline"
+      className="inline-flex h-8 items-center rounded-full border border-line-strong px-3.5 text-sm font-medium text-ink no-underline transition hover:border-ink"
     >
       {children}
     </Link>

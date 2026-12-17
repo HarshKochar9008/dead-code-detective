@@ -1,35 +1,36 @@
 @import "tailwindcss";
 
 /*
- * Editorial developer tool: warm paper, deep navy text, one electric blue for actions, and three status colours that are
- * used as accents (dots, borders, soft fills). Their text shades are darker, so every text colour is 5:1 or better.
+ * Quiet and plain: a white canvas, near-black ink, a black pill for actions, and soft grey pills. Green, amber and red
+ * appear only in small marks (a bar, a figure, a note), and their text shades read at 4.5:1 or better on white.
  */
 @theme {
   --color-*: initial;
   --color-white: #ffffff;
-  --color-paper: #f7f6f2;
+  --color-paper: #ffffff;
   --color-sheet: #ffffff;
-  --color-ink: #172554;
-  --color-muted: #5b6478;
-  --color-line: #e4e2da;
-  --color-line-strong: #cfccc1;
+  --color-soft: #f4f4f6;
+  --color-ink: #17171c;
+  --color-muted: #6b6b76;
+  --color-line: #ececf0;
+  --color-line-strong: #dcdce3;
 
-  --color-accent: #4169e1;
-  --color-accent-strong: #2f55c9;
-  --color-tint: #e9eefc;
+  --color-accent: #17171c;
+  --color-accent-strong: #000000;
+  --color-tint: #f4f4f6;
 
-  --color-success: #278c80;
-  --color-success-ink: #1f7268;
-  --color-success-soft: #e3f2ef;
-  --color-warning: #e5a23b;
-  --color-warning-ink: #8a5a0e;
-  --color-warning-soft: #fcf1de;
-  --color-critical: #d96860;
-  --color-critical-ink: #b4423a;
-  --color-critical-soft: #fbe9e7;
+  --color-success: #3fbf6f;
+  --color-success-ink: #16803d;
+  --color-success-soft: #eaf7ef;
+  --color-warning: #f2b33d;
+  --color-warning-ink: #95580a;
+  --color-warning-soft: #fdf4e3;
+  --color-critical: #ef6461;
+  --color-critical-ink: #c62f2c;
+  --color-critical-soft: #fdeeee;
 
-  --color-added: #e3f2ef;
-  --color-removed: #fbe9e7;
+  --color-added: #eaf7ef;
+  --color-removed: #fdeeee;
 
   --font-sans: "Hanken Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
@@ -38,19 +39,19 @@
   --radius-*: initial;
   --radius-sm: 6px;
   --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-lg: 16px;
   --radius-full: 9999px;
 
   --shadow-*: initial;
-  --shadow-card: 0 1px 2px rgb(23 37 84 / 0.05), 0 1px 1px rgb(23 37 84 / 0.03);
-  --shadow-raised: 0 4px 14px rgb(23 37 84 / 0.08), 0 1px 2px rgb(23 37 84 / 0.05);
+  --shadow-card: 0 1px 2px rgb(23 23 28 / 0.04);
+  --shadow-raised: 0 6px 20px rgb(23 23 28 / 0.07);
 }
 
 /* Big numbers and strong headings. */
 @utility display {
   font-family: var(--font-display);
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font-weight: 500;
+  letter-spacing: -0.035em;
   line-height: 1.1;
 }
 
@@ -64,7 +65,14 @@
   text-transform: uppercase;
 }
 
-/* A white panel with a hairline border and the lightest shadow. */
+/* A small note under a figure or a title, in plain sentence case. */
+@utility caption {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+/* A white panel with a hairline border. */
 @utility card {
   background: var(--color-sheet);
   border: 1px solid var(--color-line);
@@ -82,16 +90,16 @@
   }
 
   h1 {
-    font-size: clamp(1.75rem, 3vw, 2.25rem);
-    font-weight: 650;
+    font-size: clamp(1.5rem, 2.4vw, 1.875rem);
+    font-weight: 600;
     letter-spacing: -0.02em;
     line-height: 1.15;
     overflow-wrap: anywhere;
   }
 
   h2 {
-    font-size: 1rem;
-    font-weight: 650;
+    font-size: 1.125rem;
+    font-weight: 600;
     letter-spacing: -0.01em;
   }
 
@@ -101,14 +109,16 @@
   }
 
   a {
-    color: var(--color-accent-strong);
-    text-decoration: none;
+    color: var(--color-ink);
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-color: var(--color-line-strong);
+    text-underline-offset: 0.2em;
     transition: color 120ms ease;
   }
 
   a:hover {
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
+    text-decoration-color: currentColor;
   }
 
   button:not(:disabled),

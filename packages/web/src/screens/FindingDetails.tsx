@@ -49,7 +49,7 @@ function DecisionPanel({ detail, onDecided }: Readonly<{ detail: FindingDetail; 
   const decide = (decision: Decision) => void run(() => api.decide(unit.key, decision), onDecided);
   const checks = unit.patch ? checksText(unit.validation?.ok ?? null) : "There is no patch yet. The crew makes one after you approve.";
   return (
-    <section aria-label="Your decision" className="card mt-6 flex flex-wrap items-center gap-6 border-l-4 border-l-warning px-6 py-5">
+    <section aria-label="Your decision" className="mt-8 flex flex-wrap items-center gap-6 rounded-lg bg-soft px-6 py-5">
       <div className="grow">
         <p className="text-lg font-semibold">Remove this code?</p>
         <p>{checks} Approving lets the crew open a draft pull request. Nothing is merged.</p>
@@ -181,7 +181,7 @@ function numbered(diff: string): { place: number; text: string }[] {
 /** The diff as text. The + and - at the start of a line say what changed; the colour only repeats it. */
 function Diff({ diff }: Readonly<{ diff: string }>) {
   return (
-    <pre className="max-h-[32rem] overflow-auto rounded-md border border-line bg-paper py-3 font-mono text-[13px] leading-6">
+    <pre className="max-h-[32rem] overflow-auto rounded-lg bg-soft py-3 font-mono text-[13px] leading-6">
       {numbered(diff).map(({ place, text }) => (
         <span key={place} className={`block border-l-4 px-4 ${lineLook(text)}`}>
           {text || " "}
@@ -271,18 +271,18 @@ function Body({ detail, reload }: Readonly<{ detail: FindingDetail; reload: () =
   const { finding, unit, history } = detail;
   return (
     <>
-      <nav aria-label="Breadcrumb" className="text-sm text-muted">
+      <nav aria-label="Breadcrumb" className="caption">
         <Link href="/">Command Centre</Link> / <span className="font-mono">{finding.repo}</span> / <span className="font-mono">{finding.path}</span>
       </nav>
-      <h1 className="mt-2 font-mono tracking-tight">{finding.symbol}</h1>
+      <h1 className="mt-2 font-mono font-medium tracking-tight">{finding.symbol}</h1>
       <p className="mt-3 flex flex-wrap items-center gap-2">
         <Badge>{TYPE_WORDS[finding.type]}</Badge>
         <ConfidenceMark confidence={finding.confidence} />
         <Badge tone={finding.status === "kept" ? "success" : "warning"}>{STATUS_WORDS[finding.status]}</Badge>
       </p>
       {(detail.needsDecision || detail.decision) && <DecisionPanel detail={detail} onDecided={reload} />}
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
-        <div className="space-y-6">
+      <div className="mt-10 grid items-start gap-x-12 gap-y-10 lg:grid-cols-2">
+        <div className="space-y-10">
           <Section title="Why it was flagged">
             <p>{finding.detail}</p>
             {finding.reasons.length > 0 && (
@@ -303,7 +303,7 @@ function Body({ detail, reload }: Readonly<{ detail: FindingDetail; reload: () =
             <Standing detail={detail} />
           </Section>
         </div>
-        <div className="space-y-6">
+        <div className="space-y-10">
           {unit && (
             <>
               <Section title="Proposed change">

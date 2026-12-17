@@ -144,6 +144,58 @@ describe("the Command Centre", () => {
     expect(calls.map(({ path }) => path)).toContain("/api/findings?needsDecision=true&limit=5");
   });
 
+  it("switches between the decisions and all findings, with their verdict and pull request", async () => {
+    const found = {
+      items: [
+        {
+          key: "0123456789ab",
+          type: "unused-export",
+          path: "src/a.ts",
+          symbol: "oldHelper",
+          repo: REPO,
+          commit: "a".repeat(40),
+          status: "dead",
+          confidence: "high",
+          reasons: [],
+          updatedAt: "2026-12-17T02:00:00.000Z",
+          detail: "unused",
+          unit: { state: "done", outcome: null, decision: null, needsDecision: false, pr: { number: 7, url: "https://github.com/o/r/pull/7", state: "open", draft: true, gate: "passed" } },
+        },
+        {
+          key: "ba9876543210",
+          type: "unused-file",
+          path: "README",
+          symbol: "README",
+          repo: REPO,
+          commit: "a".repeat(40),
+          status: "kept",
+          confidence: null,
+          reasons: [],
+          updatedAt: "2026-12-17T02:00:00.000Z",
+          detail: "kept",
+          unit: null,
+        },
+      ],
+      total: 3,
+      limit: 6,
+      offset: 0,
+    };
+    const calls = fakeApi({ ...base, "GET /api/status": status(), "GET /api/findings": found });
+    openAt("/");
+    const user = userEvent.setup();
+
+    expect(await screen.findByRole("heading", { name: /^Pending decisions/ })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "All findings" }));
+    expect(await screen.findByRole("heading", { name: /^Investigation results/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "All findings" }).getAttribute("aria-pressed")).toBe("true");
+    expect(await screen.findByText("PR #7")).toBeTruthy();
+    expect(screen.getByText("Kept")).toBeTruthy();
+    expect(screen.getByText("No PR")).toBeTruthy();
+    expect(screen.getByText("And 1 more.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Details oldHelper" }).getAttribute("href")).toBe("/findings/owner%2Fharbour-ui/0123456789ab");
+    expect(calls.map(({ path }) => path)).toContain("/api/findings?limit=6");
+  });
+
   it("says so when the API cannot be reached", async () => {
     fakeApi({});
     globalThis.fetch = () => Promise.reject(new TypeError("Failed to fetch"));
