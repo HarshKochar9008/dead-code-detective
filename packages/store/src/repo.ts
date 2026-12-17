@@ -41,6 +41,13 @@ export interface EventFilter {
 export const Head = z.strictObject({ commit: Commit, checkedAt: Timestamp });
 export type Head = z.infer<typeof Head>;
 
+/**
+ * What the crew did to a branch of the remote. Both are ours: a kill can come after the push and before it is known
+ * that `intended` arrived.
+ */
+export const Push = z.strictObject({ pushed: Commit.nullable(), intended: Commit });
+export type Push = z.infer<typeof Push>;
+
 type Params = Record<string, SQLInputValue>;
 
 const JsonRow = z.object({ data: z.string() });
@@ -256,6 +263,21 @@ export class Store {
   head(repo: string): Head | undefined {
     const sql = "SELECT json_object('commit', commitId, 'checkedAt', checkedAt) AS data FROM heads WHERE repo = :repo";
     return this.#read(Head, sql, { repo })[0];
+  }
+
+  /** Save it before the push with the new `intended`, and after it with both the same. */
+  setPush(repo: string, branch: string, push: Push): void {
+    this.#run(
+      `INSERT INTO pushes (repo, branch, pushed, intended) VALUES (:repo, :branch, :pushed, :intended)
+       ON CONFLICT (repo, branch) DO UPDATE SET pushed = excluded.pushed, intended = excluded.intended`,
+      { repo, branch, ...Push.parse(push) },
+    );
+  }
+
+  push(repo: string, branch: string): Push | undefined {
+    const sql = `SELECT json_object('pushed', pushed, 'intended', intended) AS data FROM pushes
+                 WHERE repo = :repo AND branch = :branch`;
+    return this.#read(Push, sql, { repo, branch })[0];
   }
 
   /** Hides a finding until its code changes. A new code hash replaces the old one. */

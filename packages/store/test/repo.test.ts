@@ -126,6 +126,27 @@ describe("opening", () => {
   });
 });
 
+describe("pushes", () => {
+  const other = "f".repeat(40);
+
+  it("keeps the last one of each branch, also when opened again", () => {
+    expect(store.push("owner/a", "dead-code/x")).toBeUndefined();
+    store.setPush("owner/a", "dead-code/x", { pushed: null, intended: commit });
+    store.setPush("owner/a", "dead-code/x", { pushed: commit, intended: other });
+    store.setPush("owner/b", "dead-code/x", { pushed: other, intended: other });
+    const second = openStore(dir);
+    expect(second.push("owner/a", "dead-code/x")).toEqual({ pushed: commit, intended: other });
+    expect(second.push("owner/b", "dead-code/x")).toEqual({ pushed: other, intended: other });
+    expect(second.push("owner/a", "dead-code/y")).toBeUndefined();
+    second.close();
+  });
+
+  it("refuses what is not a commit", () => {
+    expect(() => store.setPush("owner/a", "dead-code/x", { pushed: null, intended: "main" })).toThrow();
+    expect(store.push("owner/a", "dead-code/x")).toBeUndefined();
+  });
+});
+
 describe("shifts", () => {
   it("has no active shift at first", () => {
     expect(store.activeShift()).toBeUndefined();

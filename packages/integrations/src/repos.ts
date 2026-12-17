@@ -25,6 +25,13 @@ function parseList(text: string): RepoConfig[] {
   return list.data;
 }
 
+/** The entry of a repository. Nothing may be cloned, run or written to without one. */
+export function configOf(repos: readonly RepoConfig[], repo: string): RepoConfig {
+  const config = repos.find((each) => each.repo === repo);
+  if (!config) throw new Error(`${repo} is not listed in repos.json`);
+  return config;
+}
+
 /** Reads the repositories that the crew may clone and whose code it may run. */
 export function readRepos(file = "repos.json"): RepoConfig[] {
   if (!existsSync(file)) {

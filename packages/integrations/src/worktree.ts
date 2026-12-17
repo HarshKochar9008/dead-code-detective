@@ -1,15 +1,28 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { Commit } from "@dcd/contracts";
 import { type ExecResult, clearHome, endProcessesIn, exec } from "./exec.ts";
-import type { RepoConfig } from "./repos.ts";
+import { type RepoConfig, configOf } from "./repos.ts";
 import { InfraError } from "./types.ts";
 import { safeWorkDir } from "./work-dir.ts";
 
 const GIT_TIMEOUT_MS = 10 * 60_000;
 const WORKTREE_NAME = /^[A-Za-z0-9][\w.-]{0,99}$/;
 /** Trying again does not help with these. GitHub asks for a username when a repository does not exist. */
-const PERMANENT = /not found|could not read Username|Authentication failed|does not appear to be a git repository/i;
+const PERMANENT = [
+  /not found|could not read Username|Authentication failed|does not appear to be a git repository/i,
+  /returned error: 40[13]|Permission to \S+ denied|\[remote rejected\]|does not match any/i,
+];
+/** Except where the remote says that it has a problem itself. */
+const TEMPORARY = /rate limit|internal server error|cannot lock ref/i;
+
+/** Answers git's question for the name, and then for the password. The token itself is not in the file. */
+const ASKPASS = `#!/bin/sh
+case "$1" in
+Username*) echo x-access-token ;;
+*) printf '%s\\n' "$DCD_GIT_TOKEN" ;;
+esac
+`;
 
 /**
  * A target's install can write to the configuration of its clone, as husky does for hooks, so these are given on every
@@ -30,12 +43,21 @@ export interface WorktreesOptions {
 }
 
 interface GitOptions {
+  /** Instead of the clone. */
+  gitDir?: string;
   /** The worktree whose files git uses. */
   tree?: string;
   env?: Record<string, string>;
 }
 
 const gitHubUrl = (repo: string) => `https://github.com/${repo}.git`;
+
+/** The error for a git command that failed on the remote: an InfraError if a later try may succeed. */
+export function remoteError(message: string, out: string): Error {
+  const isPermanent = PERMANENT.some((each) => each.test(out)) && !TEMPORARY.test(out);
+  const text = `${message}: ${out.trim()}`;
+  return isPermanent ? new Error(text) : new InfraError(text);
+}
 
 /** The name of the worktree that a record of git is for. Git may have numbered the record itself. */
 function worktreeOf(records: string, entry: string): string {
@@ -47,7 +69,7 @@ function worktreeOf(records: string, entry: string): string {
 export class Worktrees {
   readonly workDir: string;
   readonly signal: AbortSignal | undefined;
-  readonly #repos: ReadonlySet<string>;
+  readonly #repos: readonly RepoConfig[];
   readonly #cloneUrl: (repo: string) => string;
   readonly #gitTimeoutMs: number;
   readonly #recovered = new Map<string, Promise<void>>();
@@ -55,7 +77,7 @@ export class Worktrees {
   constructor({ workDir, repos, cloneUrl = gitHubUrl, gitTimeoutMs = GIT_TIMEOUT_MS, signal }: WorktreesOptions) {
     this.workDir = safeWorkDir(workDir);
     this.signal = signal;
-    this.#repos = new Set(repos.map(({ repo }) => repo));
+    this.#repos = repos;
     this.#cloneUrl = cloneUrl;
     this.#gitTimeoutMs = gitTimeoutMs;
   }
@@ -98,8 +120,39 @@ export class Worktrees {
     return this.#gitOrThrow(repo, args, { tree: this.#pathOf(repo, name), env });
   }
 
+  /**
+   * Runs git with the commits of the clone but in a new repository, so that no setting a target left in its clone can
+   * send the token elsewhere. `args` is given the remote's URL. Only this one git process has the token.
+   */
+  async gitWithToken(repo: string, token: string, args: (url: string) => string[]): Promise<ExecResult> {
+    configOf(this.#repos, repo);
+    await this.#recoverOnce(repo);
+    const gitDir = mkdtempSync(join(this.#gitHomeOf(repo), "token-"));
+    try {
+      await this.#gitOrThrow(repo, ["init", "--quiet", "--bare"], { gitDir });
+      writeFileSync(join(gitDir, "objects", "info", "alternates"), `${join(this.#mirrorOf(repo), "objects")}\n`);
+      const askpass = join(gitDir, "askpass");
+      writeFileSync(askpass, ASKPASS, { mode: 0o700 });
+      const env = { GIT_ASKPASS: askpass, DCD_GIT_TOKEN: token };
+      const sameHost = ["-c", "http.followRedirects=false"];
+      return await this.#git(repo, [...sameHost, ...args(this.#cloneUrl(repo))], { gitDir, env });
+    } finally {
+      rmSync(gitDir, { recursive: true, force: true, maxRetries: 3 });
+    }
+  }
+
+  /** The first line of a commit's message. */
+  async subjectOf(repo: string, commit: string): Promise<string> {
+    configOf(this.#repos, repo);
+    await this.#recoverOnce(repo);
+    // Not `git show`, which may run a program that a target put in the settings of its clone.
+    const text = await this.#gitOrThrow(repo, ["cat-file", "commit", Commit.parse(commit)]);
+    const message = text.slice(text.indexOf("\n\n")).trim();
+    return message.split("\n")[0] ?? "";
+  }
+
   #pathOf(repo: string, name: string): string {
-    if (!this.#repos.has(repo)) throw new Error(`${repo} is not listed in repos.json`);
+    configOf(this.#repos, repo);
     if (!WORKTREE_NAME.test(name)) throw new Error(`${JSON.stringify(name)} is not a valid worktree name`);
     return join(this.workDir, "worktrees", name);
   }
@@ -112,10 +165,14 @@ export class Worktrees {
     return join(this.workDir, "git-home", repo);
   }
 
-  async #ensureCommit(repo: string, commit: string): Promise<void> {
+  #recoverOnce(repo: string): Promise<void> {
     const recovery = this.#recovered.get(repo) ?? this.#recover(repo);
     this.#recovered.set(repo, recovery);
-    await recovery;
+    return recovery;
+  }
+
+  async #ensureCommit(repo: string, commit: string): Promise<void> {
+    await this.#recoverOnce(repo);
     if (await this.#hasCommit(repo, commit)) return;
     await this.#gitOrThrow(repo, ["init", "--quiet", "--bare"]);
     await this.#fetch(repo);
@@ -141,9 +198,7 @@ export class Worktrees {
   async #fetch(repo: string): Promise<void> {
     const refs = "+refs/heads/*:refs/remotes/origin/*";
     const { code, out } = await this.#git(repo, ["fetch", "--quiet", "--prune", "--no-tags", this.#cloneUrl(repo), refs]);
-    if (code === 0) return;
-    const message = `git fetch failed for ${repo}: ${out.trim()}`;
-    throw PERMANENT.test(out) ? new Error(message) : new InfraError(message);
+    if (code !== 0) throw remoteError(`git fetch failed for ${repo}`, out);
   }
 
   async #gitOrThrow(repo: string, args: string[], options?: GitOptions): Promise<string> {
@@ -153,9 +208,10 @@ export class Worktrees {
   }
 
   /** Always names the clone: git would otherwise look for one in the folders above, and find our own repository. */
-  async #git(repo: string, args: string[], { tree, env }: GitOptions = {}): Promise<ExecResult> {
+  async #git(repo: string, args: string[], options: GitOptions = {}): Promise<ExecResult> {
+    const { tree, env, gitDir = this.#mirrorOf(repo) } = options;
     const home = this.#gitHomeOf(repo);
-    const where = [`--git-dir=${this.#mirrorOf(repo)}`, ...(tree === undefined ? [] : [`--work-tree=${tree}`])];
+    const where = [`--git-dir=${gitDir}`, ...(tree === undefined ? [] : [`--work-tree=${tree}`])];
     const result = await exec("git", [...SAFE_ARGS, ...where, ...args], {
       cwd: tree ?? home,
       timeoutMs: this.#gitTimeoutMs,
