@@ -13,6 +13,7 @@ const defaults = {
   tirionTimeoutS: 600,
   maxTirionRequests: 25,
   crewEmail: "noreply@dead-code-detective.invalid",
+  sonarHost: "https://sonarcloud.io",
 };
 
 describe("the settings", () => {
@@ -29,9 +30,13 @@ describe("the settings", () => {
     expect(readConfig(env)).toEqual({ ...defaults, ...limits });
   });
 
+  it("include the SonarQube server", () => {
+    expect(readConfig({ SONAR_HOST: "http://localhost:9000" }).sonarHost).toBe("http://localhost:9000");
+  });
+
   it("include those of the Cleaner", () => {
     const env = {
-      CLEANER_BIN: "/opt/tirion",
+      TIRION_BIN: "/opt/tirion",
       CLEANER_TIMEOUT_S: "90",
       CLEANER_MAX_REQUESTS: "5",
       CREW_EMAIL: "crew@example.com",
@@ -51,7 +56,9 @@ describe("the settings", () => {
     ["MAX_MODEL_CALLS", "many"],
     ["MAX_TIRION_RUNS", "-1"],
     ["MAX_OPEN_PRS", "1.5"],
-    ["CLEANER_BIN", "./tirion"],
+    ["TIRION_BIN", "./tirion"],
+    ["SONAR_HOST", "sonarcloud.io"],
+    ["SONAR_HOST", "file:///etc"],
     ["CLEANER_TIMEOUT_S", "0"],
     ["CLEANER_MAX_REQUESTS", "0"],
     ["CREW_EMAIL", "nobody"],

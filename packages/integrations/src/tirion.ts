@@ -23,6 +23,8 @@ const GRACE_S = 60;
 /** It could not reach its provider, or it was stopped. */
 const INFRA_CODES: readonly number[] = [75, 143];
 const REASON_LENGTH = 500;
+/** The setting that says where Tirion is. It is ours, while every other variable that starts with TIRION_ is Tirion's. */
+export const TIRION_BIN = "TIRION_BIN";
 
 export interface CleanerConfig {
   tirionBin: string;
@@ -94,7 +96,9 @@ export function allowedFiles({ path, findings }: Unit, reports: ReferenceReport[
 /** The command line and environment of one run. `exec` adds PATH and CI, and nothing else of ours. */
 export function tirionProfile(dir: string, resultFile: string, config: CleanerConfig): SubagentProfile {
   // An empty variable, as in .env.example, would override what Tirion has saved itself.
-  const own = Object.entries(process.env).filter(([name, value]) => name.startsWith("TIRION_") && value);
+  const own = Object.entries(process.env).filter(([name, value]) => {
+    return name.startsWith("TIRION_") && name !== TIRION_BIN && value;
+  });
   const { tirionBin, tirionTimeoutS, maxTirionRequests } = config;
   return createShellSubagentProfile({
     id: "cleaner",

@@ -1,7 +1,7 @@
 import { InfraError } from "@dcd/integrations";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { defineJob, threadId } from "../src/index.ts";
+import { BudgetError, defineJob, threadId } from "../src/index.ts";
 import { type Crew, commit, openCrew } from "./workflow-helpers.ts";
 
 const Input = z.strictObject({ n: z.number() });
@@ -90,6 +90,21 @@ describe("a step", () => {
     expect(recorded).toEqual([{ first: 1, outcome: "blocked", reason: "rate limit" }]);
     expect(crew.steps()).toEqual(["one", "two", "two", "record"]);
     expect(statuses.filter((status) => status.startsWith("parked"))).toHaveLength(1);
+  });
+
+  it("waits for a budget as often as it has to, and the job never ends because of it", async () => {
+    let left = 0;
+    const operation = () => {
+      if (left === 0) throw new BudgetError("none left");
+    };
+    expect(await run(operation)).toBe("parked-blocked");
+    expect(statuses.at(-1)).toBe("parked-blocked: none left");
+    expect(await run(operation, true)).toBe("parked-blocked");
+    expect(await run(operation, true)).toBe("parked-blocked");
+    expect(waits()).toEqual([]);
+    left = 1;
+    expect(await run(operation, true)).toBe("finished");
+    expect(recorded).toEqual([{ first: 1, second: 2 }]);
   });
 
   it("that throws anything else ends the job as an error, without another attempt", async () => {

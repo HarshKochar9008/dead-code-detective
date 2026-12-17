@@ -195,6 +195,13 @@ describe("failing", () => {
   });
 });
 
+it("says whether a repository can be cloned, and makes nothing", async () => {
+  expect(await open().cloneProblem(repo)).toBeUndefined();
+  expect(await open(() => join(dir, "none.git")).cloneProblem(repo)).toMatch(/does not appear to be a git repository/);
+  await expect(open().cloneProblem("owner/unlisted")).rejects.toThrow(/not listed/);
+  expect(existsSync(workDir)).toBe(false);
+});
+
 describe("readRepos", () => {
   const file = () => join(dir, "repos.json");
   const reading = (content: unknown) => {

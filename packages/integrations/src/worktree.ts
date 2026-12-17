@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { Commit } from "@dcd/contracts";
 import { type ExecResult, clearHome, endProcessesIn, exec } from "./exec.ts";
@@ -7,6 +9,7 @@ import { InfraError } from "./types.ts";
 import { safeWorkDir } from "./work-dir.ts";
 
 const GIT_TIMEOUT_MS = 10 * 60_000;
+const PROBE_TIMEOUT_MS = 30_000;
 const WORKTREE_NAME = /^[A-Za-z0-9][\w.-]{0,99}$/;
 /** Trying again does not help with these. GitHub asks for a username when a repository does not exist. */
 const PERMANENT = [
@@ -48,6 +51,13 @@ interface GitOptions {
   /** The worktree whose files git uses. */
   tree?: string;
   env?: Record<string, string>;
+  timeoutMs?: number;
+}
+
+/** A worktree's name that is the same each time, and different for each purpose, repository and commit. */
+export function worktreeName(purpose: string, repo: string, commit: string): string {
+  const id = createHash("sha256").update(`${repo}\0${commit}`).digest("hex").slice(0, 12);
+  return `${purpose}-${id}`;
 }
 
 const gitHubUrl = (repo: string) => `https://github.com/${repo}.git`;
@@ -89,7 +99,7 @@ export class Worktrees {
 
   /** Makes the folder again from the commit, without a branch, whatever an earlier run left there. */
   async freshWorktree(repo: string, commit: string, name: string): Promise<string> {
-    const path = this.#pathOf(repo, name);
+    const path = this.pathOf(repo, name);
     const at = Commit.parse(commit);
     // Once more, because the code of an earlier target may have written there.
     safeWorkDir(dirname(path));
@@ -101,7 +111,7 @@ export class Worktrees {
 
   /** Removes the folder, its home, the processes that still run there and git's record of it. */
   async removeWorktree(repo: string, name: string): Promise<void> {
-    const path = this.#pathOf(repo, name);
+    const path = this.pathOf(repo, name);
     await clearHome(this.homeOf(name));
     await endProcessesIn(path);
     rmSync(path, { recursive: true, force: true, maxRetries: 3 });
@@ -117,7 +127,30 @@ export class Worktrees {
    * worktree's `.git` file, which whatever ran there may have changed.
    */
   gitIn(repo: string, name: string, args: string[], env: Record<string, string> = {}): Promise<string> {
-    return this.#gitOrThrow(repo, args, { tree: this.#pathOf(repo, name), env });
+    return this.#gitOrThrow(repo, args, { tree: this.pathOf(repo, name), env });
+  }
+
+  /** As `gitIn`, for a command whose exit code is an answer too. */
+  tryGitIn(repo: string, name: string, args: string[], timeoutMs: number): Promise<ExecResult> {
+    return this.#git(repo, args, { tree: this.pathOf(repo, name), timeoutMs });
+  }
+
+  /**
+   * Why the repository cannot be cloned, or undefined if it can. Cloning uses no token. This touches neither the clone
+   * nor the work folder, so it is safe while a crew runs.
+   */
+  async cloneProblem(repo: string): Promise<string | undefined> {
+    configOf(this.#repos, repo);
+    const cwd = mkdtempSync(join(tmpdir(), "dcd-probe-"));
+    try {
+      const args = [...SAFE_ARGS, "ls-remote", "--quiet", this.#cloneUrl(repo), "HEAD"];
+      const env = { ...SAFE_ENV, HOME: cwd };
+      const { code, out, timedOut } = await exec("git", args, { cwd, env, timeoutMs: PROBE_TIMEOUT_MS });
+      if (timedOut) return `git got no answer within ${PROBE_TIMEOUT_MS / 1000} s`;
+      return code === 0 ? undefined : out.trim();
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
   }
 
   /**
@@ -151,7 +184,8 @@ export class Worktrees {
     return message.split("\n")[0] ?? "";
   }
 
-  #pathOf(repo: string, name: string): string {
+  /** Where the worktree is, whether or not it has been made. */
+  pathOf(repo: string, name: string): string {
     configOf(this.#repos, repo);
     if (!WORKTREE_NAME.test(name)) throw new Error(`${JSON.stringify(name)} is not a valid worktree name`);
     return join(this.workDir, "worktrees", name);
@@ -209,16 +243,16 @@ export class Worktrees {
 
   /** Always names the clone: git would otherwise look for one in the folders above, and find our own repository. */
   async #git(repo: string, args: string[], options: GitOptions = {}): Promise<ExecResult> {
-    const { tree, env, gitDir = this.#mirrorOf(repo) } = options;
+    const { tree, env, gitDir = this.#mirrorOf(repo), timeoutMs = this.#gitTimeoutMs } = options;
     const home = this.#gitHomeOf(repo);
     const where = [`--git-dir=${gitDir}`, ...(tree === undefined ? [] : [`--work-tree=${tree}`])];
     const result = await exec("git", [...SAFE_ARGS, ...where, ...args], {
       cwd: tree ?? home,
-      timeoutMs: this.#gitTimeoutMs,
+      timeoutMs,
       env: { ...env, ...SAFE_ENV, HOME: home },
       signal: this.signal,
     });
     if (!result.timedOut) return result;
-    throw new InfraError(`git ${args[0]} for ${repo} took longer than ${this.#gitTimeoutMs / 1000} s`);
+    throw new InfraError(`git ${args[0]} for ${repo} took longer than ${timeoutMs / 1000} s`);
   }
 }

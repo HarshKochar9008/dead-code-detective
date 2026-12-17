@@ -1,7 +1,8 @@
-import type { Store } from "@dcd/store";
+import type { Store, UseKind } from "@dcd/store";
 import type { JsonObject } from "@future-agi/omega-core";
 import { z } from "zod";
 import type { CrewConfig } from "./config.ts";
+import { BudgetError } from "./deps.ts";
 import type { Journal } from "./journal.ts";
 import { count, hasStarted } from "./step-log.ts";
 import type { Work } from "./work.ts";
@@ -39,13 +40,25 @@ export class Limits {
     return COSTLY[work.kind].includes(step) && !isFree ? this.#budgetReached() : undefined;
   }
 
-  #budgetReached(): string | undefined {
+  /** Counts one request or run that is about to be made. Throws a BudgetError if this shift may make no more of them. */
+  spend(kind: UseKind): void {
+    const reason = this.#budgetReached(kind);
+    if (reason !== undefined) throw new BudgetError(reason);
+    this.#store.countUse(this.#journal.shiftId(), kind);
+  }
+
+  /** Looks at both kinds unless one is given: a new step waits for either, but one under way only for what it uses. */
+  #budgetReached(only?: UseKind): string | undefined {
     const { maxModelCalls, maxTirionRuns } = this.#config;
     const shiftId = this.#journal.shiftId();
-    const reached = [
-      ...(this.#store.use(shiftId, "model") >= maxModelCalls ? [count(maxModelCalls, "model call")] : []),
-      ...(this.#store.use(shiftId, "tirion") >= maxTirionRuns ? [count(maxTirionRuns, "Tirion run")] : []),
-    ].join(" and ");
+    const budgets = [
+      { kind: "model", most: maxModelCalls, noun: "model call" },
+      { kind: "tirion", most: maxTirionRuns, noun: "Tirion run" },
+    ] as const;
+    const reached = budgets
+      .filter(({ kind, most }) => (only ?? kind) === kind && this.#store.use(shiftId, kind) >= most)
+      .map(({ most, noun }) => count(most, noun))
+      .join(" and ");
     if (reached === "") return undefined;
     this.#journal.write({
       id: `${shiftId}:budget.reached`,

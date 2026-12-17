@@ -12,7 +12,7 @@ import {
   workflowEdge,
 } from "@future-agi/omega-core";
 import { z } from "zod";
-import type { Deps } from "../deps.ts";
+import { BudgetError, type Deps } from "../deps.ts";
 import { park } from "../jobs.ts";
 
 const RETRY_WAITS_MS = [2_000, 8_000];
@@ -36,7 +36,8 @@ export interface StepContext<Input, State> {
   ending?: Ending;
   /**
    * Runs an operation up to three times while it throws InfraError, then parks the job as blocked. In a job that was
-   * already woken in this step, it ends the job as blocked instead.
+   * already woken in this step, it ends the job as blocked instead. A BudgetError also parks the job, as often as needed,
+   * because waiting for the next shift is no failure.
    */
   attempt: <T>(operation: () => T | Promise<T>) => Promise<T>;
   /** As `park` in jobs.ts: it returns once the job was woken, whether or not anything changed. */
@@ -102,6 +103,18 @@ async function caught<T>(work: () => Promise<T>, onEnding: (ending: Ending) => T
   }
 }
 
+async function withinBudget<T>(operation: () => T | Promise<T>, parkBlocked: (reason: string) => void): Promise<T> {
+  for (;;) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (!(error instanceof BudgetError)) throw error;
+      // Comes back once in a job that was woken. If there is still no budget, the next round parks it again.
+      parkBlocked(error.message);
+    }
+  }
+}
+
 async function attempt<T>(
   operation: () => T | Promise<T>,
   delay: Deps["delay"],
@@ -110,7 +123,7 @@ async function attempt<T>(
   let reason = "";
   for (const wait of [...RETRY_WAITS_MS, undefined]) {
     try {
-      return await operation();
+      return await withinBudget(operation, parkBlocked);
     } catch (error) {
       if (!(error instanceof InfraError)) throw error;
       reason = error.message;

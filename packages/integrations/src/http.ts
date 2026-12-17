@@ -32,7 +32,11 @@ export interface Refusal {
 export interface Access {
   tokenName: string;
   permission: string;
+  /** Removed from what the service says, as errors are stored and shown. */
+  token: string;
 }
+
+export const withoutToken = (text: string, token: string) => (token === "" ? text : text.replaceAll(token, "[redacted]"));
 
 function isTemporary({ status, text, headers }: Refusal): boolean {
   if (status === 429 || status >= 500) return true;
@@ -48,7 +52,7 @@ function hintFor(status: number, { tokenName, permission }: Access): string {
 /** An InfraError if a later try may succeed. Otherwise an error that says what is probably wrong. */
 export function httpError(refusal: Refusal, access: Access): Error {
   const { task, status, text } = refusal;
-  const reason = text && `: ${text}`;
+  const reason = text && `: ${withoutToken(text, access.token)}`;
   const message = `${task} failed with status ${status}${reason}`;
   return isTemporary(refusal) ? new InfraError(message) : new Error(`${message}${hintFor(status, access)}`);
 }

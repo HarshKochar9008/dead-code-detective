@@ -56,9 +56,9 @@ export function investigateWorkflow(d: Deps): OmegaWorkflow {
       ],
       [
         "opinion",
-        async ({ input: { candidate }, state: { report }, attempt }) => {
-          const prompt = promptWith(TASK, { Finding: candidate, References: report });
-          return { answer: await attempt(() => ask(d, "investigator", prompt)) };
+        async ({ input, state: { report }, attempt }) => {
+          const prompt = promptWith(TASK, { Finding: input.candidate, References: report });
+          return { answer: await attempt(() => ask(d, "investigator", prompt, input)) };
         },
       ],
       ["check_opinion", ({ state }) => ({ opinion: parseAnswer(Opinion, need(state, "answer")) })],

@@ -1,3 +1,4 @@
+import { TIRION_BIN } from "@dcd/integrations";
 import { z } from "zod";
 
 /** The longest shift, in hours. */
@@ -16,19 +17,21 @@ export const CrewConfig = z.strictObject({
   tirionTimeoutS: Count.positive().default(600),
   maxTirionRequests: Count.positive().default(25),
   crewEmail: z.email().default("noreply@dead-code-detective.invalid"),
+  sonarHost: z.url({ protocol: /^https?$/ }).default("https://sonarcloud.io"),
 });
 export type CrewConfig = z.infer<typeof CrewConfig>;
 
-/** None of ours starts with TIRION_, because Tirion is given every variable that does. */
+/** Only `TIRION_BIN` starts with TIRION_. Tirion is given every other variable that does. */
 const ENV_NAMES: Record<keyof CrewConfig, string> = {
   shiftHours: "SHIFT_HOURS",
   maxModelCalls: "MAX_MODEL_CALLS",
   maxTirionRuns: "MAX_TIRION_RUNS",
   maxOpenPrs: "MAX_OPEN_PRS",
-  tirionBin: "CLEANER_BIN",
+  tirionBin: TIRION_BIN,
   tirionTimeoutS: "CLEANER_TIMEOUT_S",
   maxTirionRequests: "CLEANER_MAX_REQUESTS",
   crewEmail: "CREW_EMAIL",
+  sonarHost: "SONAR_HOST",
 };
 
 /** Reads the limits from the environment. One that is missing or empty gets its default from `.env.example`. */

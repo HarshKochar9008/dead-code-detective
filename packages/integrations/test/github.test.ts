@@ -91,6 +91,16 @@ function pushAsPerson(branch = BRANCH): string {
 
 const failureOf = (work: Promise<unknown>) => work.then(String, (error: unknown) => error as Error);
 
+it.each([
+  [{ push: true }, true],
+  [{ push: false }, false],
+  [undefined, undefined],
+])("says what GitHub says about pushing, as in %j", async (permissions, expected) => {
+  github.override = () => ({ body: { full_name: repo, default_branch: "main", permissions } });
+  expect(await open().mayPush(repo)).toBe(expected);
+  expect(github.writes()).toEqual([]);
+});
+
 describe("openPr", () => {
   it("pushes the branch and opens one draft, with the evidence, however often it is called", async () => {
     const patch = await makePatch("two\n");

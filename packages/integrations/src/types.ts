@@ -70,6 +70,8 @@ export interface Integrations {
   now(): Date;
   /** Waits this long, or until the signal aborts. Being cut short is not an error. */
   delay(ms: number, signal?: AbortSignal): Promise<void>;
+  /** Called when there is nothing left to do. Removes what was kept only to make later calls faster. */
+  tidy?(): Promise<void>;
   /** Called inside each step before it does anything. */
   onStep?(workflow: string, step: string): Promise<void>;
   save: Store;

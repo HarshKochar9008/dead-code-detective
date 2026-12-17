@@ -1,7 +1,9 @@
 # Dead Code Detective
 
-**Status: under construction.** The crew runs its whole night with fakes, and survives being killed at any step. Its real
-analysis, Tirion, GitHub and SonarQube parts, the API and the dashboard are not built yet.
+**Status: under construction.** The crew survives being killed at any step, and its real parts are built: the analysis,
+the two agents with a model, Tirion, GitHub and SonarQube. They have only been tested together on a small local
+repository, with stand-ins for GitHub, SonarQube, the model and Tirion. **Nothing has run against a real repository with a
+real model yet.** The API, the morning report and the dashboard are not built.
 
 ## What it will do
 
@@ -24,10 +26,70 @@ npm test
 npm run coverage
 ```
 
+## Setting it up
+
+You also need git, and [Tirion](#built-with) with a model provider connected.
+
+1. Copy `repos.example.json` to `repos.json` and list the repositories. The crew clones nothing else. **It runs their
+   install scripts and tests as your user**, so list only code that you trust. They must be public, because the crew clones
+   without a token, and the crew pushes branches to them, so they must be yours or your forks. `sonarProject` is
+   optional: without it a pull request stays a draft and counts as not analysed.
+2. Copy `.env.example` to `.env` and fill in at least these:
+
+| Setting | What it is |
+|---|---|
+| `GITHUB_TOKEN` | Needs `Contents: write`, `Pull requests: write` and `Metadata: read` on those repositories |
+| `MODEL` | The model of the Investigator and the Auditor, as `vendor:model` |
+| the vendor's key | See the next table |
+| `SONAR_TOKEN` | Only if the SonarQube projects are not public. `SONAR_HOST` is SonarQube Cloud unless you change it |
+
+| Vendor in `MODEL` | Its key |
+|---|---|
+| `anthropic` | `ANTHROPIC_API_KEY` |
+| `openai` | `OPENAI_API_KEY` |
+| `google` | `GEMINI_API_KEY` |
+| `groq` | `GROQ_API_KEY` |
+| `openrouter` | `OPENROUTER_API_KEY` |
+| `xai` | `XAI_API_KEY` |
+| `deepseek` | `DEEPSEEK_API_KEY` |
+| `mistral` | `MISTRAL_API_KEY` |
+
+3. See whether it all works. This starts nothing and costs nothing:
+
+```sh
+npm run crew -- --check
+```
+
+It reads the settings, runs `git --version` and `tirion --version`, and looks at each repository. It does not ask the
+model or SonarQube, so a wrong key for those shows only later.
+
+## Running it
+
+```sh
+npm run crew -- --start --hours 1   # begins a shift for every repository in repos.json
+npm run crew                        # goes on with a shift that was interrupted, or waits for one
+```
+
+Without `--hours` a shift lasts `SHIFT_HOURS`. Before the first one, set `MAX_MODEL_CALLS` and `MAX_TIRION_RUNS` low: they
+are the limits on what a shift can cost. Every request to the model counts, also those between an agent's tool calls and
+those that failed. At the limit the job that is under way waits for the next shift. Each Tirion run makes requests of its
+own, at most `CLEANER_MAX_REQUESTS`.
+
+The log is in `runs/<shift>/log.txt`. Ctrl+C lets the current step finish.
+
+There is no way yet to approve a change of medium or low confidence, as that needs the API. Those wait.
+
+### What the agents can do
+
+The Investigator and the Auditor can read files, search for text and list commits, in a checkout of one commit that is
+made for each question. They cannot read outside it, in `.git` or in `.env*` files, and cannot change or run anything. What
+they read reaches them marked as data. Text in a repository may still mislead a model. So the confidence comes from fixed
+rules that an answer can only lower, and a medium or low change needs a person whatever the Auditor says.
+
 ## Try pulling the plug
 
-Until the real parts exist, the crew starts only with fakes. It then changes nothing outside `data-fakes/` and
-`runs-fakes/`, and every message in its log is marked `[fake]`.
+With fakes the crew needs no settings. It changes nothing outside `data-fakes/` and `runs-fakes/`, and every message in its
+log is marked `[fake]`.
 
 ```sh
 npm run crew -- --fakes             # in one terminal
@@ -47,6 +109,9 @@ are in a work folder outside this project: `WORK_DIR` from `.env`, or `dead-code
 `~/.cache`. Inside this project, a repository could pass its checks with our packages instead of its own. For the same
 reason the crew refuses to start when the work folder, or any folder above it, has a `node_modules`, a `package.json` or
 a `.git`.
+
+To look for dead code the crew installs a repository's packages once for each commit. It keeps that checkout while there
+is work, and removes it once there is nothing left to do.
 
 ## SonarQube
 

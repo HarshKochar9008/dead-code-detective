@@ -1,4 +1,4 @@
-import type { Integrations } from "@dcd/integrations";
+import type { Integrations, WithFiles } from "@dcd/integrations";
 import type { UseKind } from "@dcd/store";
 import type { JsonObject, ModelProvider, OmegaAgent } from "@future-agi/omega-core";
 
@@ -12,13 +12,22 @@ export interface StepWatcher {
   parked(step: string, kind: "approval" | "blocked", reason: string): void;
 }
 
+/** This shift may make no more requests or runs of some kind. The job waits for the next shift. */
+export class BudgetError extends Error {
+  override name = "BudgetError";
+}
+
 /** Everything the workflows need from outside. */
 export interface Deps extends Integrations {
   agents: { investigator: OmegaAgent; auditor: OmegaAgent };
   /** The model providers that the agents name. */
   providers: readonly ModelProvider[];
+  /** Checks out the commit that an agent may read. Without it the agents' tools have nothing to read. */
+  withFiles?: WithFiles;
+  /** The longest run of an agent, instead of the one in `AGENT_LIMITS`. */
+  agentTimeMs?: number;
   watcher?: StepWatcher;
-  /** Called just before each call to a model or to Tirion. */
+  /** Called just before each request to a model and each run of Tirion. A BudgetError from it prevents that one. */
   onUse?(kind: UseKind): void;
   /** Whether the crew has been told to stop, so a step should not go on waiting. */
   isStopping?(): boolean;

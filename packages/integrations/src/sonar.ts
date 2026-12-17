@@ -7,7 +7,6 @@ import { InfraError, type Integrations } from "./types.ts";
 
 const DEFAULT_HOST = "https://sonarcloud.io";
 const ANALYSIS_WAIT_MS = 15 * 60_000;
-const ACCESS = { tokenName: "SONAR_TOKEN", permission: "Browse" };
 
 export interface SonarOptions extends HttpOptions, Pick<GitHub, "headOfPr"> {
   repos: readonly RepoConfig[];
@@ -46,6 +45,7 @@ const problemIn = (text: string) =>
 export function createSonar(options: SonarOptions): Pick<Integrations, "gate"> {
   const { repos, token, host = DEFAULT_HOST, headOfPr, now = () => new Date() } = options;
   const fetch = limitedFetch(options);
+  const access = { tokenName: "SONAR_TOKEN", permission: "Browse", token: token.trim() };
   const headers: Record<string, string> = token.trim() === "" ? {} : { authorization: `Bearer ${token}` };
 
   /** Gives undefined for a 404: SonarQube does not know the project. */
@@ -63,7 +63,7 @@ export function createSonar(options: SonarOptions): Pick<Integrations, "gate"> {
     }
     if (response.status === 404) return undefined;
     if (!response.ok) {
-      throw httpError({ task, status: response.status, text: problemIn(text), headers: response.headers }, ACCESS);
+      throw httpError({ task, status: response.status, text: problemIn(text), headers: response.headers }, access);
     }
     return schema.parse(parsed(text));
   }

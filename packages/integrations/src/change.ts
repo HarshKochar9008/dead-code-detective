@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 import { isStillDeclared } from "@dcd/analysis";
 import type { Candidate } from "@dcd/contracts";
+import { isEnvFile } from "./files.ts";
 import { isLockfile } from "./package-manager.ts";
 import { RefusedError } from "./types.ts";
 import type { Worktrees } from "./worktree.ts";
@@ -11,7 +12,6 @@ const EXTRA_LINES = 10;
 const SHOWN_PATHS = 5;
 const NONE = "000000";
 const SYMLINK = "120000";
-const ENV_FILE = /(?:^|\/)\.env[^/]*(?:\/|$)/i;
 const CI_FOLDERS = new Set([".github", ".gitlab", ".circleci", ".buildkite", ".woodpecker"]);
 const CI_FILE = /^(?:\.?(?:gitlab-ci|travis|appveyor|drone|woodpecker)|azure-pipelines|bitbucket-pipelines)\.ya?ml$|^jenkinsfile$/i;
 /** Nothing in the target's configuration may change what is compared. A rename counts as two changed files. */
@@ -123,7 +123,7 @@ function isCiFile(path: string): boolean {
 
 /** What is wrong with changing a file, even when it is one of those that may change. */
 function problemOfFile({ path, before, after, added }: FileChange, { findings, lockfile }: Rules): string | undefined {
-  if (ENV_FILE.test(path)) return `${path} is an environment file`;
+  if (isEnvFile(path)) return `${path} is an environment file`;
   if (isCiFile(path)) return `${path} is a CI file`;
   if (isLockfile(path) && path !== lockfile) return `${path} is a lockfile`;
   if ([before, after].includes(SYMLINK)) return `${path} is or was a symbolic link`;

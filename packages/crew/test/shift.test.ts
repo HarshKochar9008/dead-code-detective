@@ -1,7 +1,8 @@
 import { compareText } from "@dcd/contracts";
+import { functionModel } from "@future-agi/omega-core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JobState, Jobs } from "../src/index.ts";
-import { CrewRunningError } from "../src/index.ts";
+import { CrewRunningError, createInvestigator } from "../src/index.ts";
 import { IN_USE, MINUTE_MS, Night, STILL_DEAD, suspect, worldOf } from "./night.ts";
 import { check, commit, later, repo } from "./workflow-helpers.ts";
 
@@ -335,6 +336,44 @@ describe("the budget", () => {
     expect(night.store.units().map(({ state, reason }) => [state, reason])).toEqual([
       ["queued", expect.stringContaining("1 Tirion run")],
     ]);
+  });
+
+  it("is not exceeded by an agent that goes on using its tools, whose job then waits for the next shift", async () => {
+    night = new Night(worldOf("high1", "high2"));
+    const model = functionModel({
+      id: "looks-first",
+      respond: ({ messages }) =>
+        messages.at(-1)?.role === "tool"
+          ? JSON.stringify({ summary: "looked", objections: ["it is used"], cap: "low" })
+          : { toolCalls: [{ id: `call-${model.calls}`, name: "git_log", arguments: { path: "." } }] },
+    });
+    night.fakes.agents.investigator = createInvestigator(model.id);
+    night.fakes.providers = [model];
+    night.start();
+    await night.run(times(3), { config: { maxModelCalls: 3 } });
+    expect(model.calls).toBe(3);
+    const [first] = night.store.shifts();
+    expect(night.store.use(first?.id ?? "", "model")).toBe(3);
+    const parked = night.events("step.parked").filter(({ threadId }) => threadId?.startsWith("investigate"));
+    expect(parked.map(({ message }) => message)).toEqual([
+      expect.stringMatching(/Paused opinion .*this one has used its 3 model calls/),
+    ]);
+
+    night.store.enqueueCommand("stop", {});
+    night.start();
+    await night.run(times(4), { config: { maxModelCalls: 3 } });
+    expect(model.calls).toBe(5);
+    expect(night.store.findings().map(({ status }) => status)).toEqual(["dead", "dead"]);
+    expect(night.steps("investigate.references")).toHaveLength(2);
+  });
+
+  it("is not exceeded by attempts to run Tirion again", async () => {
+    night = new Night(worldOf("high1"));
+    night.fakes.fail("patch", { times: 3 });
+    night.start();
+    await night.run(times(2), { config: { maxTirionRuns: 2 } });
+    expect(night.fakes.calls("patch")).toHaveLength(2);
+    expect(night.outcomes()).toEqual({ "src/high1.ts": "parked-blocked" });
   });
 
   it("does not hold back an approved change that needs no new patch", async () => {

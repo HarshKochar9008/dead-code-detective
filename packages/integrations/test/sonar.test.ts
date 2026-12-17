@@ -46,6 +46,13 @@ function gate({ config = { repo, sonarProject: PROJECT }, token = TOKEN, ...more
 const failure = (given?: Given) => gate(given).then(String, (error: unknown) => error as Error);
 const always = (reply: Reply) => (server.override = () => reply);
 
+it("keeps the token out of an error in which the server repeats it", async () => {
+  always({ status: 401, body: { errors: [{ msg: `unknown token ${TOKEN}` }] } });
+  const error = await failure();
+  expect(String(error)).toContain("unknown token [redacted]");
+  expect(inspect(error, { depth: 9 })).not.toContain(TOKEN);
+});
+
 describe("gate", () => {
   it.each([
     ["OK", "passed"],

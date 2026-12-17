@@ -420,10 +420,13 @@ describe("what Tirion is given", () => {
     vi.stubEnv("TIRION_VORTEX_PROJECT", "mine");
     // As .env.example has it. An empty one would override what Tirion has saved.
     vi.stubEnv("TIRION_VORTEX_TOKEN", "");
+    // Ours, although it starts as Tirion's own do.
+    vi.stubEnv("TIRION_BIN", bin);
     vi.stubEnv("HOME", join(dir, "real-home"));
     const { env } = tirionProfile("/tree", "/result.json", config);
     expect(env).toMatchObject({ HOME: join(dir, "real-home"), TIRION_VORTEX_PROJECT: "mine" });
     expect(env).not.toHaveProperty("TIRION_VORTEX_TOKEN");
+    expect(env).not.toHaveProperty("TIRION_BIN");
 
     await clean(deadExport(), { files: { "src/a.ts": LIVE } });
     const given = seen().env;

@@ -267,6 +267,7 @@ class Crew {
     const prs = this.#store.prs({ state: "open" }).length;
     await this.#watch.heads(repos);
     await this.#watch.prs();
+    await this.#watch.tidy();
     this.#nextWatch = this.#now() + WATCH_MS;
     if (repos.length === 0) return;
     const looked = `${repos.join(", ")} and ${count(prs, "open pull request")}`;
@@ -311,9 +312,7 @@ class Crew {
     return extendDeps(this.#deps, {
       watcher: this.#watcherFor(work, drain),
       delay: (ms) => this.#deps.delay(ms, drain.signal),
-      onUse: (kind) => {
-        this.#store.countUse(this.#journal.shiftId(), kind);
-      },
+      onUse: (kind) => this.#limits.spend(kind),
       isStopping: () => drain.signal.aborted,
     });
   }

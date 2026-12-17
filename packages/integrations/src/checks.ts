@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
@@ -10,7 +9,7 @@ import { childPath, clearHome, exec } from "./exec.ts";
 import { type Manager, type ManagerPlace, isNetworkError, managerOf, provide } from "./package-manager.ts";
 import { testCount } from "./test-count.ts";
 import { InfraError, type Integrations } from "./types.ts";
-import type { Worktrees } from "./worktree.ts";
+import { type Worktrees, worktreeName } from "./worktree.ts";
 
 const TAIL_LENGTH = 2_000;
 const LIMITS = { installMs: 10 * 60_000, checkMs: 15 * 60_000 };
@@ -88,20 +87,34 @@ async function checkAll(target: Target): Promise<CheckResult[]> {
   return results;
 }
 
-/**
- * Installs what a target needs and runs its own checks. They may change files, so give them a folder of their own. A
- * check that does not end in time is an InfraError, because it says nothing about the code.
- */
-export async function runChecks(dir: string, { workDir, limits, signal }: RunChecksOptions): Promise<CheckResult[]> {
+/** Gives what runs in a folder a new and empty home, and ends whatever still uses it afterwards. */
+async function withTarget<T>(
+  dir: string,
+  { workDir, limits, signal }: RunChecksOptions,
+  act: (target: Target) => Promise<T>,
+): Promise<T> {
   const home = join(workDir, "home", basename(dir));
   await clearHome(home);
   mkdirSync(home, { recursive: true });
   const env = { PATH: childPath(), HOME: home };
   try {
-    return await checkAll({ dir, env, limits: { ...LIMITS, ...limits }, signal });
+    return await act({ dir, env, limits: { ...LIMITS, ...limits }, signal });
   } finally {
     await clearHome(home);
   }
+}
+
+/**
+ * Installs what a target needs and runs its own checks. They may change files, so give them a folder of their own. A
+ * check that does not end in time is an InfraError, because it says nothing about the code.
+ */
+export function runChecks(dir: string, options: RunChecksOptions): Promise<CheckResult[]> {
+  return withTarget(dir, options, checkAll);
+}
+
+/** Only installs what a target needs, in the same way as before its checks. */
+export function installPackages(dir: string, options: RunChecksOptions): Promise<CheckResult> {
+  return withTarget(dir, options, (target) => install(target, managerOf(dir)));
 }
 
 function isWorse(before: CheckResult, after: CheckResult | undefined, removedTests: number): boolean {
@@ -128,8 +141,7 @@ export interface ChecksOptions extends Pick<RunChecksOptions, "limits"> {
 /** The functions of `Integrations` that run a target's checks, each time in a new worktree that is removed after. */
 export function createChecks({ worktrees, save, limits }: ChecksOptions): Pick<Integrations, "baseline" | "validate"> {
   async function checksAt(repo: string, commit: string): Promise<CheckResult[]> {
-    const id = createHash("sha256").update(`${repo}\0${commit}`).digest("hex").slice(0, 12);
-    const name = `checks-${id}`;
+    const name = worktreeName("checks", repo, commit);
     const { workDir, signal } = worktrees;
     const dir = await worktrees.freshWorktree(repo, commit, name);
     try {

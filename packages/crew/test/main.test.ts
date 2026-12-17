@@ -8,9 +8,17 @@ import { fileURLToPath } from "node:url";
 import { compareText } from "@dcd/contracts";
 import { type Store, openStore } from "@dcd/store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isRunning, main, pullPlug } from "../src/index.ts";
+import { type RealDepsOptions, extendDeps, fakeDeps, isRunning, main, pullPlug, realDelay } from "../src/index.ts";
 
 vi.setConfig({ testTimeout: 300_000 });
+
+// Only for a crew that runs in the test's own process. It would otherwise ask GitHub itself.
+vi.mock("../src/real-crew.ts", () => ({
+  realDeps: ({ store, dataDir }: RealDepsOptions) => {
+    const fakes = fakeDeps({ dir: join(dataDir, "fakes"), store, world: { candidates: [], main: "a".repeat(40) } });
+    return extendDeps(fakes, { now: () => new Date(), delay: realDelay });
+  },
+}));
 
 const mainFile = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 const plugFile = fileURLToPath(new URL("../../../scripts/pull-plug.ts", import.meta.url));
@@ -49,10 +57,18 @@ function logText(): string {
 }
 
 describe("npm run crew", () => {
-  it("refuses to start without --fakes, and touches nothing", async () => {
+  it.each([[[]], [["--start"]]])("with %j and nothing set up lists what is missing, and touches nothing", async (args) => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await main([], { WORK_DIR: join(dir, "work") }, dir)).toBe(1);
-    expect(errors.mock.calls.join()).toContain("--fakes");
+    expect(await main(args, { WORK_DIR: join(dir, "work") }, dir)).toBe(1);
+    expect(errors).toHaveBeenCalledTimes(1);
+    for (const name of ["repos.json", "GITHUB_TOKEN", "MODEL", "--fakes"]) expect(errors.mock.calls.join()).toContain(name);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it("with --check lists the same, says whether the programs work, and touches nothing", async () => {
+    const lines = vi.spyOn(console, "log").mockImplementation(() => {});
+    expect(await main(["--check"], { WORK_DIR: join(dir, "work"), TIRION_BIN: process.execPath }, dir)).toBe(1);
+    for (const text of ["PROBLEM", "GITHUB_TOKEN", "git version", process.version]) expect(lines.mock.calls.join()).toContain(text);
     expect(readdirSync(dir)).toEqual([]);
   });
 
@@ -61,11 +77,53 @@ describe("npm run crew", () => {
     ["a work folder inside this project", [], { WORK_DIR: join(import.meta.dirname, "data") }, "is inside this project"],
     ["a setting that is not valid", ["--fakes"], { SHIFT_HOURS: "long" }, "SHIFT_HOURS"],
     ["a step time that is not a number", ["--fakes", "--step-ms", "soon"], {}, "step-ms"],
+    ["hours without a start", ["--hours", "2"], {}, "--hours needs --start"],
+    ["hours that are no number", ["--start", "--hours", "two"], {}, "--hours must be"],
+    ["too many hours", ["--start", "--hours", "25"], {}, "--hours must be"],
+    ["a real option with fakes", ["--fakes", "--check"], {}, "--fakes"],
   ])("explains %s", async (_kind, args, env, text) => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await main(args, env, dir)).toBe(1);
     expect(errors.mock.calls.join()).toContain(text);
     expect(readdirSync(dir)).toEqual([]);
+  });
+
+  describe("that is set up", () => {
+    let lines: string[];
+
+    beforeEach(() => {
+      lines = [];
+      writeFileSync(join(dir, "repos.json"), JSON.stringify([{ repo: "owner/a" }, { repo: "owner/b" }]));
+      vi.spyOn(console, "log").mockImplementation((line: unknown) => {
+        lines.push(String(line));
+      });
+    });
+
+    /** Runs the crew in this process until it has nothing to do, and gives its shifts. */
+    async function runUntilIdle(args: string[], text: string) {
+      const env = { GITHUB_TOKEN: "some-token", MODEL: "openai:some-model", OPENAI_API_KEY: "some-key", WORK_DIR: join(dir, "work") };
+      const ended = main(args, env, dir);
+      await vi.waitFor(() => expect(lines.join("\n")).toContain(text), { timeout: 30_000 });
+      process.emit("SIGTERM", "SIGTERM");
+      expect(await ended).toBe(0);
+      const store = openStore(join(dir, "data"));
+      const shifts = store.shifts();
+      store.close();
+      return shifts;
+    }
+
+    it("waits without a shift, and says how to begin one", async () => {
+      expect(await runUntilIdle([], "The crew has started")).toEqual([]);
+      expect(lines.join("\n")).toContain("npm run crew -- --start");
+    });
+
+    it("begins a shift for every listed repository with --start, and only one", async () => {
+      const [shift, ...none] = await runUntilIdle(["--start", "--hours", "1.5"], "Nothing to do");
+      expect(none).toEqual([]);
+      expect(shift?.repos).toEqual(["owner/a", "owner/b"]);
+      expect(Date.parse(shift?.endsAt ?? "") - Date.parse(shift?.startedAt ?? "")).toBe(90 * 60_000);
+      expect(await runUntilIdle(["--start"], "goes on, so --start begins no other")).toEqual([shift]);
+    });
   });
 
   it("with --fakes says so, keeps to its own folders, and lets the current step finish on SIGTERM", async () => {

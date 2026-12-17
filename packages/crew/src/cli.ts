@@ -1,12 +1,13 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { ActivityEvent } from "@dcd/contracts";
-import { readWorkDir } from "@dcd/integrations";
-import { openStore } from "@dcd/store";
-import { type CrewConfig, readConfig } from "./config.ts";
-import { extendDeps } from "./deps.ts";
+import { type Store, openStore } from "@dcd/store";
+import { type CrewConfig, MAX_SHIFT_HOURS, readConfig } from "./config.ts";
+import { type Deps, extendDeps } from "./deps.ts";
 import { FAKE_REPOS, fakeDeps, fakeWorld } from "./fake-crew.ts";
 import { CrewRunningError, lockOwner } from "./lock.ts";
+import { realDeps } from "./real-crew.ts";
+import { type Setup, checkSetup, readSetup } from "./setup.ts";
 import { runCrew } from "./shift.ts";
 import { realDelay } from "./time.ts";
 import { messageOf } from "./workflows/steps.ts";
@@ -14,19 +15,50 @@ import { messageOf } from "./workflows/steps.ts";
 const FORCED_EXIT = 130;
 const DEFAULT_STEP_MS = "3000";
 
-const NOT_READY = [
-  "The crew cannot do real work yet: its analysis, Tirion, GitHub and SonarQube parts are not built.",
+const HINTS = [
+  "To see whether everything works, without starting anything, run: npm run crew -- --check",
   "To try it with fakes, which change nothing outside data-fakes/ and runs-fakes/, run: npm run crew -- --fakes",
-].join("\n");
+];
+const WAITING = "No shift is under way, so the crew waits. To begin one, stop it and run: npm run crew -- --start";
+const GOES_ON = "A shift is under way already and goes on, so --start begins no other";
 
-function readArgs(args: string[]) {
+interface Args {
+  mode: "real" | "fakes" | "check";
+  stepMs: number;
+  start: boolean;
+  hours: number | undefined;
+}
+
+function readHours(text: string | undefined, start: boolean): number | undefined {
+  if (text === undefined) return undefined;
+  if (!start) throw new Error("--hours needs --start");
+  const hours = Number(text);
+  if (hours > 0 && hours <= MAX_SHIFT_HOURS) return hours;
+  throw new Error(`--hours must be a number above 0 and at most ${MAX_SHIFT_HOURS}`);
+}
+
+function modeOf({ fakes, check, start }: { fakes: boolean; check: boolean; start: boolean }): Args["mode"] {
+  if ([fakes, check, start].filter(Boolean).length > 1) {
+    throw new Error("Use only one of --fakes, --check and --start. With --fakes a shift begins by itself");
+  }
+  if (fakes) return "fakes";
+  return check ? "check" : "real";
+}
+
+function readArgs(args: string[]): Args {
   const { values } = parseArgs({
     args,
-    options: { fakes: { type: "boolean", default: false }, "step-ms": { type: "string", default: DEFAULT_STEP_MS } },
+    options: {
+      fakes: { type: "boolean", default: false },
+      "step-ms": { type: "string", default: DEFAULT_STEP_MS },
+      check: { type: "boolean", default: false },
+      start: { type: "boolean", default: false },
+      hours: { type: "string" },
+    },
   });
   const stepMs = Number(values["step-ms"]);
   if (!Number.isFinite(stepMs) || stepMs < 0) throw new Error("--step-ms must be a number of milliseconds");
-  return { fakes: values.fakes, stepMs };
+  return { mode: modeOf(values), stepMs, start: values.start, hours: readHours(values.hours, values.start) };
 }
 
 /** Aborts on SIGINT or SIGTERM. A second SIGINT ends the process without waiting for the current step. */
@@ -46,16 +78,32 @@ const print = ({ ts, agent, repo, message }: ActivityEvent) => {
   console.log([ts, agent, repo, message].filter((part) => part !== undefined).join("  "));
 };
 
+interface Place {
+  dataDir: string;
+  runsDir: string;
+  config: CrewConfig;
+  label?: string;
+}
+
+/** Runs a crew in its folders. `prepare` may leave it a command, and gives what it works with. */
+async function runIn(place: Place, prepare: (store: Store) => Deps): Promise<void> {
+  // Looked at before anything is written, so that a refused crew leaves no command for the one that runs.
+  if (lockOwner(place.dataDir)) throw new CrewRunningError();
+  const store = openStore(place.dataDir);
+  try {
+    await runCrew({ ...place, deps: prepare(store), signal: stopSignal(), onEvent: print });
+  } finally {
+    store.close();
+  }
+}
+
 async function runFakes(root: string, config: CrewConfig, stepMs: number): Promise<void> {
   const dataDir = join(root, "data-fakes");
-  // Looked at before anything is written, so that a refused crew leaves no command for the one that runs.
-  if (lockOwner(dataDir)) throw new CrewRunningError();
-  console.log("Running with fakes: nothing here is real");
-  const store = openStore(dataDir);
-  try {
+  await runIn({ dataDir, runsDir: join(root, "runs-fakes"), config, label: "fake" }, (store) => {
+    console.log("Running with fakes: nothing here is real");
     if (!store.activeShift()) store.enqueueCommand("start", { repos: [...FAKE_REPOS] });
     const fakes = fakeDeps({ dir: join(dataDir, "fakes"), store, world: fakeWorld() });
-    const deps = extendDeps(fakes, {
+    return extendDeps(fakes, {
       now: () => new Date(),
       delay: realDelay,
       onStep: async (workflow, step) => {
@@ -63,23 +111,49 @@ async function runFakes(root: string, config: CrewConfig, stepMs: number): Promi
         await realDelay(stepMs);
       },
     });
-    const runsDir = join(root, "runs-fakes");
-    await runCrew({ dataDir, runsDir, deps, config, signal: stopSignal(), label: "fake", onEvent: print });
-  } finally {
-    store.close();
+  });
+}
+
+/** Leaves the crew a command to begin a shift if it was asked to, and says what it will do otherwise. */
+function beginShift(store: Store, { repos }: Setup, { start, hours }: Args): void {
+  const active = store.activeShift();
+  if (active && Date.parse(active.endsAt) > Date.now()) {
+    if (start) console.log(GOES_ON);
+  } else if (start) {
+    store.enqueueCommand("start", { repos: repos.map(({ repo }) => repo), ...(hours !== undefined && { hours }) });
+  } else {
+    console.log(WAITING);
   }
+}
+
+async function runReal(root: string, env: NodeJS.ProcessEnv, args: Args): Promise<void> {
+  const { setup, problems } = readSetup(root, env);
+  if (!setup) {
+    const list = problems.map((problem) => `- ${problem}`);
+    throw new Error(["The crew cannot start yet. Its settings are in .env and repos.json:", ...list, ...HINTS].join("\n"));
+  }
+  const dataDir = join(root, "data");
+  await runIn({ dataDir, runsDir: join(root, "runs"), config: setup.config }, (store) => {
+    beginShift(store, setup, args);
+    return realDeps({ setup, store, dataDir });
+  });
+}
+
+/** Gives the exit code: 1 if anything is missing. */
+async function runCheck(root: string, env: NodeJS.ProcessEnv): Promise<number> {
+  const lines = await checkSetup(readSetup(root, env));
+  for (const { ok, text } of lines) console.log(`${ok ? "ok     " : "PROBLEM"}  ${text}`);
+  console.log("Nothing was started. Neither the model nor SonarQube was asked, so their keys are not tested.");
+  return lines.every(({ ok }) => ok) ? 0 : 1;
 }
 
 /** Runs the crew until it is told to stop, and gives the exit code. Its folders are made inside `root`. */
 export async function main(args: string[], env: NodeJS.ProcessEnv = process.env, root = process.cwd()): Promise<number> {
   try {
-    const { fakes, stepMs } = readArgs(args);
-    if (!fakes) {
-      // The fakes check out nothing, so only real work needs this folder.
-      readWorkDir(env);
-      throw new Error(NOT_READY);
-    }
-    await runFakes(root, readConfig(env), stepMs);
+    const given = readArgs(args);
+    if (given.mode === "check") return await runCheck(root, env);
+    if (given.mode === "fakes") await runFakes(root, readConfig(env), given.stepMs);
+    else await runReal(root, env, given);
     return 0;
   } catch (error) {
     console.error(messageOf(error));

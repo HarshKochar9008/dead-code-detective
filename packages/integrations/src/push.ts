@@ -8,7 +8,7 @@ const SHORT = 7;
 
 export interface PushOptions {
   worktrees: Worktrees;
-  store: Store;
+  store: Pick<Store, "push" | "setPush">;
   token: string;
 }
 

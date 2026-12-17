@@ -28,6 +28,11 @@ export class Watch {
     }
   }
 
+  /** With nothing to do, what was kept for the next steps is not needed. It is made again when it is. */
+  async tidy(): Promise<void> {
+    await this.#check("whether the work folder can be tidied up", async () => this.#deps.tidy?.());
+  }
+
   /** A check that fails is logged, and made again next time. */
   async #check(what: string, look: () => Promise<void>): Promise<void> {
     try {

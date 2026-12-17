@@ -105,13 +105,15 @@ const patch: CleanupStep = async (d, context) => {
 const validate: CleanupStep = (d, context) => checkPatch(d, context, need(context.state, "patch"));
 
 const audit: CleanupStep = async (d, { input, state, attempt }) => {
+  const { commit, diff } = need(state, "patch");
   const prompt = promptWith(AUDIT_TASK, {
     Findings: input.findings,
     Evidence: state.evidence,
     Checks: state.validation,
-    Diff: need(state, "patch").diff,
+    Diff: diff,
   });
-  return { auditAnswer: await attempt(() => ask(d, "auditor", prompt)) };
+  // The patched commit, so that a use that is left can be found. What was removed is in the diff.
+  return { auditAnswer: await attempt(() => ask(d, "auditor", prompt, { repo: input.repo, commit })) };
 };
 
 const checkAudit: CleanupStep = (_d, { state }) => {
