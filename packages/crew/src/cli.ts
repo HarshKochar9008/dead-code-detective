@@ -1,10 +1,12 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import type { ActivityEvent } from "@dcd/contracts";
+import type { ActivityEvent, Decision } from "@dcd/contracts";
 import { type Store, openStore } from "@dcd/store";
 import { type CrewConfig, MAX_SHIFT_HOURS, readConfig } from "./config.ts";
+import { decideUnit, decisionText } from "./decide.ts";
 import { type Deps, extendDeps } from "./deps.ts";
-import { FAKE_REPOS, fakeDeps, fakeWorld } from "./fake-crew.ts";
+import { FAKE_LABEL, FAKE_REPOS, fakeDeps, fakeWorld } from "./fake-crew.ts";
 import { CrewRunningError, lockOwner } from "./lock.ts";
 import { realDeps } from "./real-crew.ts";
 import { type Setup, checkSetup, readSetup } from "./setup.ts";
@@ -20,10 +22,13 @@ const HINTS = [
   "To try it with fakes, which change nothing outside data-fakes/ and runs-fakes/, run: npm run crew -- --fakes",
 ];
 const WAITING = "No shift is under way, so the crew waits. To begin one, stop it and run: npm run crew -- --start";
+const ASKED_FOR = "A shift was asked for while the crew was down, and begins now";
 const GOES_ON = "A shift is under way already and goes on, so --start begins no other";
 
 interface Args {
   mode: "real" | "fakes" | "check";
+  /** Only store this, and run no crew. */
+  decide: { key: string; decision: Decision } | undefined;
   stepMs: number;
   start: boolean;
   hours: number | undefined;
@@ -45,6 +50,22 @@ function modeOf({ fakes, check, start }: { fakes: boolean; check: boolean; start
   return check ? "check" : "real";
 }
 
+interface DecisionOptions {
+  approve?: string | undefined;
+  reject?: string | undefined;
+  check: boolean;
+  start: boolean;
+}
+
+function readDecision({ approve, reject, check, start }: DecisionOptions): Args["decide"] {
+  const key = approve ?? reject;
+  if (key === undefined) return undefined;
+  if ((approve !== undefined && reject !== undefined) || check || start) {
+    throw new Error("Use only one of --approve, --reject, --check and --start");
+  }
+  return { key, decision: approve === undefined ? "rejected" : "approved" };
+}
+
 function readArgs(args: string[]): Args {
   const { values } = parseArgs({
     args,
@@ -54,11 +75,19 @@ function readArgs(args: string[]): Args {
       check: { type: "boolean", default: false },
       start: { type: "boolean", default: false },
       hours: { type: "string" },
+      approve: { type: "string" },
+      reject: { type: "string" },
     },
   });
   const stepMs = Number(values["step-ms"]);
   if (!Number.isFinite(stepMs) || stepMs < 0) throw new Error("--step-ms must be a number of milliseconds");
-  return { mode: modeOf(values), stepMs, start: values.start, hours: readHours(values.hours, values.start) };
+  return {
+    mode: modeOf(values),
+    decide: readDecision(values),
+    stepMs,
+    start: values.start,
+    hours: readHours(values.hours, values.start),
+  };
 }
 
 /** Aborts on SIGINT or SIGTERM. A second SIGINT ends the process without waiting for the current step. */
@@ -97,11 +126,13 @@ async function runIn(place: Place, prepare: (store: Store) => Deps): Promise<voi
   }
 }
 
+const isStartWaiting = (store: Store): boolean => store.commands().some(({ kind }) => kind === "start");
+
 async function runFakes(root: string, config: CrewConfig, stepMs: number): Promise<void> {
   const dataDir = join(root, "data-fakes");
-  await runIn({ dataDir, runsDir: join(root, "runs-fakes"), config, label: "fake" }, (store) => {
+  await runIn({ dataDir, runsDir: join(root, "runs-fakes"), config, label: FAKE_LABEL }, (store) => {
     console.log("Running with fakes: nothing here is real");
-    if (!store.activeShift()) store.enqueueCommand("start", { repos: [...FAKE_REPOS] });
+    if (!store.activeShift() && !isStartWaiting(store)) store.enqueueCommand("start", { repos: [...FAKE_REPOS] });
     const fakes = fakeDeps({ dir: join(dataDir, "fakes"), store, world: fakeWorld() });
     return extendDeps(fakes, {
       now: () => new Date(),
@@ -119,6 +150,8 @@ function beginShift(store: Store, { repos }: Setup, { start, hours }: Args): voi
   const active = store.activeShift();
   if (active && Date.parse(active.endsAt) > Date.now()) {
     if (start) console.log(GOES_ON);
+  } else if (isStartWaiting(store)) {
+    console.log(ASKED_FOR);
   } else if (start) {
     store.enqueueCommand("start", { repos: repos.map(({ repo }) => repo), ...(hours !== undefined && { hours }) });
   } else {
@@ -147,10 +180,25 @@ async function runCheck(root: string, env: NodeJS.ProcessEnv): Promise<number> {
   return lines.every(({ ok }) => ok) ? 0 : 1;
 }
 
+/** Stores a decision, also while a crew runs. Gives the exit code: 1 if this decision does not count. */
+function runDecision(dataDir: string, { key, decision }: NonNullable<Args["decide"]>): number {
+  if (!existsSync(join(dataDir, "app.sqlite"))) throw new Error(`There is no data in ${dataDir}, so nothing waits for a decision`);
+  const store = openStore(dataDir);
+  try {
+    const result = decideUnit(store, key, decision, new Date());
+    const isApplied = result.status === "applied";
+    console[isApplied ? "log" : "error"](decisionText(key, result));
+    return isApplied ? 0 : 1;
+  } finally {
+    store.close();
+  }
+}
+
 /** Runs the crew until it is told to stop, and gives the exit code. Its folders are made inside `root`. */
 export async function main(args: string[], env: NodeJS.ProcessEnv = process.env, root = process.cwd()): Promise<number> {
   try {
     const given = readArgs(args);
+    if (given.decide) return runDecision(join(root, given.mode === "fakes" ? "data-fakes" : "data"), given.decide);
     if (given.mode === "check") return await runCheck(root, env);
     if (given.mode === "fakes") await runFakes(root, readConfig(env), given.stepMs);
     else await runReal(root, env, given);

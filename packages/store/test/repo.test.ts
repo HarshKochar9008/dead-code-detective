@@ -196,7 +196,23 @@ describe("commands", () => {
   });
 });
 
+describe("waiting commands", () => {
+  it("can be looked at without taking them", () => {
+    store.enqueueCommand("start", { repos: ["owner/a"] });
+    store.enqueueCommand("stop", {});
+    expect(store.commands().map(({ kind }) => kind)).toEqual(["start", "stop"]);
+    expect(store.takeCommand()).toMatchObject({ kind: "start", payload: { repos: ["owner/a"] } });
+    expect(store.commands()).toMatchObject([{ kind: "stop", payload: {} }]);
+  });
+});
+
 describe("findings", () => {
+  it("finds a key in every repository that has it", () => {
+    for (const repo of ["owner/a", "owner/b"]) store.upsertFinding(finding("foo", { repo }));
+    store.upsertFinding(finding("bar"));
+    expect(store.findings({ key: finding("foo").key }).map(({ repo }) => repo)).toEqual(["owner/a", "owner/b"]);
+  });
+
   it("stores the same key separately for each repository", () => {
     const a = finding("foo");
     const b = finding("foo", { repo: "owner/b", detail: "other repository" });
@@ -370,6 +386,25 @@ describe("events", () => {
     expect(rest.map((row) => row.event.id)).toEqual(["e2", "e3"]);
     expect(store.eventsAfter(first?.seq ?? 0, 1)).toEqual(rest.slice(0, 1));
     expect(store.eventsAfter(rest[1]?.seq ?? 0, 10)).toEqual([]);
+  });
+});
+
+describe("the story of one finding", () => {
+  it("is every event that names it or its unit, in that repository, oldest first", () => {
+    const about = (id: string, ref: string, repo = "owner/a") => store.appendEvent({ ...event(id), ref, repo });
+    about("e1", "finding");
+    about("e2", "other");
+    about("e3", "unit");
+    about("e4", "finding", "owner/b");
+    store.appendEvent(event("e5"));
+    expect(store.eventsAbout("owner/a", ["finding", "unit"]).map(({ id }) => id)).toEqual(["e1", "e3"]);
+  });
+
+  it("has a newest number, which is 0 without events", () => {
+    expect(store.lastSeq()).toBe(0);
+    store.appendEvent(event("e1"));
+    store.appendEvent(event("e2"));
+    expect(store.lastSeq()).toBe(store.eventsAfter(0, 10).at(-1)?.seq);
   });
 });
 

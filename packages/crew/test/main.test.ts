@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,7 @@ import { compareText } from "@dcd/contracts";
 import { type Store, openStore } from "@dcd/store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type RealDepsOptions, extendDeps, fakeDeps, isRunning, main, pullPlug, realDelay } from "../src/index.ts";
+import { Records } from "./report-helpers.ts";
 
 vi.setConfig({ testTimeout: 300_000 });
 
@@ -117,6 +118,16 @@ describe("npm run crew", () => {
       expect(lines.join("\n")).toContain("npm run crew -- --start");
     });
 
+    it.each([[[]], [["--start"]]])("with %j begins the shift that the dashboard asked for while the crew was down", async (args) => {
+      const store = openStore(join(dir, "data"));
+      store.enqueueCommand("start", { repos: ["owner/b"], hours: 1 });
+      store.close();
+      const shifts = await runUntilIdle(args, "Nothing to do");
+      expect(shifts.map(({ repos }) => repos)).toEqual([["owner/b"]]);
+      expect(lines.join("\n")).toContain("was asked for while the crew was down");
+      expect(lines.join("\n")).not.toMatch(/so the crew waits|refused/);
+    });
+
     it("begins a shift for every listed repository with --start, and only one", async () => {
       const [shift, ...none] = await runUntilIdle(["--start", "--hours", "1.5"], "Nothing to do");
       expect(none).toEqual([]);
@@ -157,6 +168,66 @@ describe("npm run crew", () => {
     first.child.kill("SIGTERM");
     expect(await first.ended).toBe(0);
     expect(logText().match(/The shift has started/g)).toHaveLength(1);
+  });
+});
+
+describe("npm run crew with --approve or --reject", () => {
+  let records: Records;
+  let said: string[];
+
+  beforeEach(() => {
+    records = new Records();
+    said = [];
+    for (const stream of ["log", "error"] as const) {
+      vi.spyOn(console, stream).mockImplementation((line: unknown) => {
+        said.push(String(line));
+      });
+    }
+  });
+
+  afterEach(() => records.close());
+
+  /** Decides in a folder whose data is that of `records`. */
+  async function decide(...args: string[]): Promise<number> {
+    const folder = args.includes("--fakes") ? "data-fakes" : "data";
+    symlinkSync(records.dir, join(dir, folder));
+    const code = await main(args, {}, dir);
+    rmSync(join(dir, folder));
+    return code;
+  }
+
+  it.each([
+    ["--approve", "approved", []],
+    ["--reject", "rejected", []],
+    ["--approve", "approved", ["--fakes"]],
+  ] as const)("with %s stores that the change is %s, and the first decision stays", async (option, decision, extra) => {
+    const { key } = records.unit("medium1", "medium", { state: "parked-approval" });
+    expect(await decide(option, key, ...extra)).toBe(0);
+    expect(records.store.decision(key)).toBe(decision);
+    expect(said.join()).toContain("src/medium1.ts");
+
+    expect(await decide("--reject", key)).toBe(1);
+    expect(said.join()).toContain(`already ${decision}`);
+    expect(records.store.decision(key)).toBe(decision);
+  });
+
+  it("refuses a change that does not wait for a decision, and one that does not exist", async () => {
+    const { key } = records.unit("medium1", "medium", { state: "queued" });
+    expect(await decide("--approve", key)).toBe(1);
+    expect(said.join()).toContain("does not wait for a decision");
+    expect(records.store.decision(key)).toBeUndefined();
+    expect(await decide("--approve", "nothing")).toBe(1);
+    expect(said.join()).toContain("no change with the key nothing");
+  });
+
+  it.each([
+    ["both at once", ["--approve", "a", "--reject", "a"], "only one of"],
+    ["a start", ["--approve", "a", "--start"], "only one of"],
+    ["no data", ["--approve", "a"], "There is no data"],
+  ])("refuses %s, and creates nothing", async (_kind, args, text) => {
+    expect(await main(args, {}, dir)).toBe(1);
+    expect(said.join()).toContain(text);
+    expect(readdirSync(dir)).toEqual([]);
   });
 });
 

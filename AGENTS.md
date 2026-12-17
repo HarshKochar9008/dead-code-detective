@@ -23,6 +23,14 @@ erasable syntax (no `enum`, `namespace` or parameter properties). Do not add `ts
 The one root `tsconfig.json` covers every package's `src` and `test`; a new package does not get its own. Nothing is compiled
 to disk, so there is no build script.
 
+## Crew and API
+
+- The crew is the only process that writes events and the files under `runs/`. The API reads the store and writes only
+  commands and decisions.
+- What the API answers has a Zod schema in `packages/contracts`, which the dashboard shares.
+- The report and the API give counts of stored rows and events, never a number of their own.
+- In `report.md`, text from a repository or a model goes through `code` or `said` in `report-markdown.ts`.
+
 ## Global Constraints
 
 - No project code before 2026-12-17 00:01 IST. Submissions close 2026-12-23 23:59 IST.

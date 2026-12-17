@@ -9,7 +9,8 @@ import { Journal } from "./journal.ts";
 import { Limits } from "./limits.ts";
 import { acquireLock } from "./lock.ts";
 import { type Leftovers, Queue } from "./queue.ts";
-import { CREW_STARTED, StepLog, count } from "./step-log.ts";
+import { ReportFile } from "./report-file.ts";
+import { CREW_GAP, CREW_STARTED, CREW_STOPPED, IDLE, SHIFT_RESUMED, StepLog, count } from "./step-log.ts";
 import { duration } from "./time.ts";
 import { Watch } from "./watch.ts";
 import type { Work } from "./work.ts";
@@ -67,6 +68,7 @@ class Crew {
   readonly #limits: Limits;
   readonly #queue: Queue;
   readonly #watch: Watch;
+  readonly #report: ReportFile;
   readonly #config: CrewConfig;
   readonly #signal: AbortSignal;
   readonly #label: string | undefined;
@@ -89,6 +91,7 @@ class Crew {
     this.#limits = new Limits(deps.save, this.#journal, config);
     this.#queue = new Queue({ store: deps.save, jobs, limits: this.#limits, journal: this.#journal });
     this.#watch = new Watch(this.#deps, this.#journal);
+    this.#report = new ReportFile({ store: deps.save, runsDir, config, now });
     this.#config = config;
     this.#signal = signal;
     this.#label = label;
@@ -104,7 +107,7 @@ class Crew {
     try {
       while (!this.#signal.aborted) await this.#turn();
       this.#store.heartbeat(this.#journal.now());
-      this.#write("crew.stopped", "The crew was told to stop. A shift that is under way goes on at the next start");
+      this.#write(CREW_STOPPED, "The crew was told to stop. A shift that is under way goes on at the next start");
     } finally {
       this.#signal.removeEventListener("abort", this.#onAbort);
       for (const timer of timers) clearInterval(timer);
@@ -133,10 +136,12 @@ class Crew {
     if (shift && last !== undefined) {
       const downtimeMs = this.#now() - Date.parse(last);
       const down = `${duration(downtimeMs)} (downtimeMs ${downtimeMs})`;
-      this.#write("shift.resumed", `The crew was down for ${down} and goes on with the shift`);
+      this.#write(SHIFT_RESUMED, `The crew was down for ${down} and goes on with the shift`);
     }
     this.#lastBeat = this.#now();
     this.#beat();
+    const newest = this.#journal.shift();
+    if (newest) this.#report.write(newest.id);
   }
 
   #noteFakes(): void {
@@ -159,7 +164,8 @@ class Crew {
     const now = this.#now();
     const gap = now - this.#lastBeat;
     if (gap > GAP_MS) {
-      this.#write("crew.gap", `The crew stood still for ${duration(gap)}, probably because the computer slept. It goes on`);
+      const still = `${duration(gap)} (gapMs ${gap})`;
+      this.#write(CREW_GAP, `The crew stood still for ${still}, probably because the computer slept. It goes on`);
     }
     this.#lastBeat = now;
     this.#store.heartbeat(new Date(now).toISOString());
@@ -241,12 +247,15 @@ class Crew {
       this.#store.endShift(active.id, this.#journal.now());
     }
     for (const { id, startedAt, endsAt, endedAt } of this.#store.shifts()) {
-      if (endedAt === null) continue;
+      if (endedAt === null || this.#store.event(`${id}:ended`)) continue;
+      // Before the event, so that a kill in between leaves neither out.
+      this.#report.write(id);
       const took = duration(Date.parse(endedAt) - Date.parse(startedAt));
       const why = Date.parse(endedAt) < Date.parse(endsAt) ? "because a person stopped it" : "because its time was over";
       const message = `The shift has ended after ${took}, ${why}`;
       this.#journal.write({ id: `${id}:ended`, kind: "shift.ended", message, shiftId: id });
     }
+    this.#report.refresh();
   }
 
   async #freshWork({ threads }: Leftovers): Promise<Work | undefined> {
@@ -271,7 +280,7 @@ class Crew {
     this.#nextWatch = this.#now() + WATCH_MS;
     if (repos.length === 0) return;
     const looked = `${repos.join(", ")} and ${count(prs, "open pull request")}`;
-    this.#write("idle", `Nothing to do. Checked ${looked}; next check in ${WATCH_MS / 60_000} min`);
+    this.#write(IDLE, `Nothing to do. Checked ${looked}; next check in ${WATCH_MS / 60_000} min`);
   }
 
   /** Waits for the next check, blocked job or end of the shift. A command, a decision or an abort ends it early. */

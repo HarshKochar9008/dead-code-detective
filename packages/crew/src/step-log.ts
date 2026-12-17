@@ -1,4 +1,4 @@
-import { type Agent, AuditDecision, GateStatus, Patch, PrRow, ValidationReport, Verdict } from "@dcd/contracts";
+import { type ActivityEvent, type Agent, AuditDecision, GateStatus, Patch, PrRow, ValidationReport, Verdict } from "@dcd/contracts";
 import type { Store } from "@dcd/store";
 import type { JsonObject } from "@future-agi/omega-core";
 import { z } from "zod";
@@ -10,10 +10,20 @@ import { Ending, type JobKind } from "./workflows/steps.ts";
 
 /** The kinds of event that say where the crew is. Only after the first one is a step under way. */
 export const STEP_STARTED = "step.started";
+export const STEP_FINISHED = "step.finished";
 export const STEP_PARKED = "step.parked";
 /** Its id ends with the number of the crew's process. */
 export const CREW_STARTED = "crew.started";
-export const PLACE_KINDS = [STEP_STARTED, "step.finished", STEP_PARKED, CREW_STARTED, "crew.stopped"];
+export const CREW_STOPPED = "crew.stopped";
+export const PLACE_KINDS = [STEP_STARTED, STEP_FINISHED, STEP_PARKED, CREW_STARTED, CREW_STOPPED];
+
+/** The other kinds that the report is made from. */
+export const CREW_GAP = "crew.gap";
+export const SHIFT_RESUMED = "shift.resumed";
+export const IDLE = "idle";
+export const JOB_FAILED = "job.failed";
+export const JOB_FINISHED = "job.finished";
+export const CHECK_FAILED = "check.failed";
 
 /** Who does each step, and what it is for. */
 const STEPS: Record<JobKind, Record<string, readonly [Agent, string]>> = {
@@ -110,6 +120,11 @@ function resultTexts(data: unknown, work: Work): [kind: string, text: string][] 
 
 const startedId = (threadId: string, step: string, attempt: number) => `${threadId}:${step}:${attempt}:started`;
 
+/** The name of the step that a step's event is about. */
+export function stepOf({ id, threadId }: ActivityEvent): string | undefined {
+  return threadId !== undefined && id.startsWith(`${threadId}:`) ? id.slice(threadId.length + 1).split(":")[0] : undefined;
+}
+
 /** Whether the step has ever begun, even if the process was killed in it. */
 export function hasStarted(store: Store, threadId: string, step: string): boolean {
   return store.event(startedId(threadId, step, 1)) !== undefined;
@@ -145,9 +160,9 @@ export class StepLog implements StepWatcher {
     const { subject } = this.#work;
     const ending = Ending.safeParse(output.ending).data;
     const took = duration(Date.parse(this.#journal.now()) - this.#startedAt);
-    this.#write(step, "finished", "step.finished", `Finished ${step} for ${subject} in ${took}${because(ending ? [ending.reason] : [])}`);
+    this.#write(step, "finished", STEP_FINISHED, `Finished ${step} for ${subject} in ${took}${because(ending ? [ending.reason] : [])}`);
     for (const [kind, text] of resultTexts(output.data, this.#work)) this.#write(step, kind, kind, text);
-    if (step === "record") this.#write(step, "job", "job.finished", this.#jobText(output));
+    if (step === "record") this.#write(step, "job", JOB_FINISHED, this.#jobText(output));
   }
 
   parked(step: string, _kind: "approval" | "blocked", reason: string): void {

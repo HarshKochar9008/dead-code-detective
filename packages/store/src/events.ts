@@ -77,8 +77,13 @@ function findSecrets(env: NodeJS.ProcessEnv): string[] {
     .sort((a, b) => b.length - a.length); // Longest first, so a secret that contains another is removed whole.
 }
 
-function redact(event: ActivityEvent, secrets: string[]): ActivityEvent {
-  const clean = (text: string) => secrets.reduce((rest, secret) => rest.replaceAll(secret, "[redacted]"), text);
+/** Gives the function that replaces every secret of the environment in a text. */
+export function createRedactor(env: NodeJS.ProcessEnv = process.env): (text: string) => string {
+  const secrets = findSecrets(env);
+  return (text) => secrets.reduce((rest, secret) => rest.replaceAll(secret, "[redacted]"), text);
+}
+
+function redact(event: ActivityEvent, clean: (text: string) => string): ActivityEvent {
   return ActivityEvent.parse(Object.fromEntries(Object.entries(event).map(([name, text]) => [name, clean(text)])));
 }
 
@@ -87,12 +92,12 @@ function redact(event: ActivityEvent, secrets: string[]): ActivityEvent {
  * Creating it repairs those files, so only the process that emits events (the crew) should create one.
  */
 export function createEventLog(store: Store, runsDir: string, env: NodeJS.ProcessEnv = process.env): EventLog {
-  const secrets = findSecrets(env);
+  const redactor = createRedactor(env);
   repairAll(store, runsDir);
 
   return {
     emit(event) {
-      const clean = redact(event, secrets);
+      const clean = redact(event, redactor);
       // Before the insert: a folder that cannot be made must not leave an event that every later start fails on.
       const dir = makeShiftDir(runsDir, clean.shiftId);
       if (!store.appendEvent(clean)) return;

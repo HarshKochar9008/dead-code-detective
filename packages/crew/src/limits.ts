@@ -19,6 +19,11 @@ const OPEN_PR = "open_pr";
 /** A unit waits before its freshness check, so that the check is still fresh when the pull request opens. */
 const CAPPED: readonly string[] = ["freshness", OPEN_PR];
 
+const NEXT_SHIFT = "Waits for the next shift";
+
+/** Whether a job waits because of the budget, and not because something failed. */
+export const waitsForBudget = (reason: string): boolean => reason.includes(`${NEXT_SHIFT}, because`);
+
 const Moved = z.object({ data: z.object({ movedTo: z.string() }) });
 
 /** Says which steps may not start now, because of the shift's budget or the number of open pull requests. */
@@ -65,7 +70,7 @@ export class Limits {
       kind: "budget.reached",
       message: `This shift has used its ${reached}. No model or Tirion step starts before the next shift; surveys and tracing go on`,
     });
-    return `Waits for the next shift, because this one has used its ${reached}`;
+    return `${NEXT_SHIFT}, because this one has used its ${reached}`;
   }
 
   #capReached({ repo, key = "", subject, threadId: thread }: Work): string | undefined {

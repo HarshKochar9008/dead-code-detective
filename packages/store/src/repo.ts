@@ -4,6 +4,7 @@ import {
   Command,
   Commit,
   type Confidence,
+  Decision,
   FindingRow,
   type FindingType,
   PrRow,
@@ -15,13 +16,13 @@ import {
 import { z } from "zod";
 import { openDatabase } from "./db.ts";
 
-export const Decision = z.enum(["approved", "rejected"]);
-export type Decision = z.infer<typeof Decision>;
+export { Decision } from "@dcd/contracts";
 
 export type UseKind = "model" | "tirion";
 
 export interface FindingFilter {
   repo?: string;
+  key?: string;
   type?: FindingType;
   confidence?: Confidence;
   status?: FindingRow["status"];
@@ -51,7 +52,8 @@ export type Push = z.infer<typeof Push>;
 type Params = Record<string, SQLInputValue>;
 
 const JsonRow = z.object({ data: z.string() });
-const EventRow = JsonRow.extend({ seq: z.int() });
+const SeqRow = z.object({ seq: z.int() });
+const EventRow = JsonRow.extend(SeqRow.shape);
 const DecisionRow = z.object({ decision: Decision, decidedAt: Timestamp });
 const HeartbeatRow = z.object({ at: Timestamp });
 const TotalRow = z.object({ total: z.int() });
@@ -123,6 +125,15 @@ export class Store {
     });
   }
 
+  /** The commands that the crew has not taken yet, oldest first. */
+  commands(): Command[] {
+    return this.#read(
+      Command,
+      `SELECT json_object('id', id, 'kind', kind, 'payload', json(payload), 'createdAt', createdAt) AS data
+       FROM commands ORDER BY id`,
+    );
+  }
+
   /** Removes the oldest command and returns it. Two processes never get the same one. */
   takeCommand(): Command | undefined {
     return this.#read(
@@ -145,16 +156,23 @@ export class Store {
     return this.#read(FindingRow, "SELECT data FROM findings WHERE repo = :repo AND key = :key", { repo, key })[0];
   }
 
-  findings({ repo, type, confidence, status }: FindingFilter = {}): FindingRow[] {
+  findings({ repo, key, type, confidence, status }: FindingFilter = {}): FindingRow[] {
     return this.#read(
       FindingRow,
       `SELECT data FROM findings
        WHERE (:repo IS NULL OR repo = :repo)
+         AND (:key IS NULL OR key = :key)
          AND (:type IS NULL OR json_extract(data, '$.type') = :type)
          AND (:confidence IS NULL OR json_extract(data, '$.confidence') = :confidence)
          AND (:status IS NULL OR json_extract(data, '$.status') = :status)
        ORDER BY rowid`,
-      { repo: repo ?? null, type: type ?? null, confidence: confidence ?? null, status: status ?? null },
+      {
+        repo: repo ?? null,
+        key: key ?? null,
+        type: type ?? null,
+        confidence: confidence ?? null,
+        status: status ?? null,
+      },
     );
   }
 
@@ -363,6 +381,23 @@ export class Store {
   eventsAfter(seq: number, limit: number): { seq: number; event: ActivityEvent }[] {
     return this.#all("SELECT seq, data FROM events WHERE seq > :seq ORDER BY seq LIMIT :limit", { seq, limit }).map(
       (row) => ({ seq: EventRow.parse(row).seq, event: parseData(ActivityEvent, row) }),
+    );
+  }
+
+  /** The number of the newest event, or 0 if there is none. */
+  lastSeq(): number {
+    return SeqRow.parse(this.#first("SELECT coalesce(max(seq), 0) AS seq FROM events")).seq;
+  }
+
+  /** Every event of a repository that refers to one of these findings or units, oldest first. */
+  eventsAbout(repo: string, refs: readonly string[]): ActivityEvent[] {
+    return this.#read(
+      ActivityEvent,
+      `SELECT data FROM events
+       WHERE json_extract(data, '$.ref') IN (SELECT value FROM json_each(:refs))
+         AND json_extract(data, '$.repo') = :repo
+       ORDER BY seq`,
+      { repo, refs: JSON.stringify(refs) },
     );
   }
 

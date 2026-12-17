@@ -15,6 +15,11 @@ function fakeModel(fakes: Fakes, name: string, answer: unknown): ModelProvider {
   };
 }
 
+/** Starts the id of every shift with fakes, and marks each of its events. */
+export const FAKE_LABEL = "fake";
+
+export const isFakeShift = (shiftId: string): boolean => shiftId.startsWith(`${FAKE_LABEL}-`);
+
 /** Everything a crew needs, all of it fake and kept in one folder. */
 export function fakeDeps(options: FakesOptions): Fakes & Deps {
   const fakes = new Fakes(options);

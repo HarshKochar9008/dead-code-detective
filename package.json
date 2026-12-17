@@ -17,6 +17,7 @@
     "test": "vitest run",
     "coverage": "vitest run --coverage",
     "crew": "node packages/crew/src/main.ts",
+    "api": "node packages/api/src/main.ts",
     "demo:pull-plug": "node scripts/pull-plug.ts"
   },
   "devDependencies": {

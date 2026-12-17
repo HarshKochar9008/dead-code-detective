@@ -3,7 +3,7 @@
 **Status: under construction.** The crew survives being killed at any step, and its real parts are built: the analysis,
 the two agents with a model, Tirion, GitHub and SonarQube. They have only been tested together on a small local
 repository, with stand-ins for GitHub, SonarQube, the model and Tirion. **Nothing has run against a real repository with a
-real model yet.** The API, the morning report and the dashboard are not built.
+real model yet.** The morning report and the API are built. The dashboard is not.
 
 ## What it will do
 
@@ -77,7 +77,50 @@ own, at most `CLEANER_MAX_REQUESTS`.
 
 The log is in `runs/<shift>/log.txt`. Ctrl+C lets the current step finish.
 
-There is no way yet to approve a change of medium or low confidence, as that needs the API. Those wait.
+### The morning report
+
+`runs/<shift>/report.md` says what needs your decision, which pull requests are there, how the night went, what was kept
+and why, what failed and what waits. Every number in it counts stored rows or events. The crew writes it when the shift
+ends and each time it starts, and again when a decision or a pull request changes after the shift. While the crew is down
+the file stays as it was.
+
+### Approving a change
+
+A change of medium or low confidence waits until you decide. The report gives the command for each:
+
+```sh
+npm run crew -- --approve <unit key>
+npm run crew -- --reject <unit key>
+```
+
+Both only store the decision, in another terminal while the crew runs or while it is down. The crew acts on it when it
+runs. The first decision on a change stays. For a run with fakes, add `--fakes`.
+
+### The API
+
+```sh
+npm run api              # on http://127.0.0.1:4310, or the API_PORT of .env
+npm run api -- --fakes   # shows the data of a crew with fakes
+```
+
+It runs beside the crew, and goes on when the crew is killed. It only reads what the crew stored, and stores commands and
+decisions for it. It listens on this computer only, and refuses other sites and other host names.
+
+| Request | What it does |
+|---|---|
+| `GET /api/status` | Whether the crew is up, the shift, the running step, counts and use |
+| `GET /api/repos` | The repositories in `repos.json` and their last survey |
+| `GET /api/findings` | A page of findings. Takes `repo`, `type`, `confidence`, `status`, `limit` and `offset` |
+| `GET /api/findings/<key>` | One finding with its evidence, change, checks, decision and history. Takes `repo` |
+| `GET /api/units/<key>` | One change with its findings and history |
+| `GET /api/events` | A page of events. Takes `after` and `limit` |
+| `GET /api/events/stream` | Every event after `after`, and then each new one, as server-sent events |
+| `GET /api/shifts/<id>/report` | The morning report as JSON |
+| `POST /api/shift/start` | `{"repos": ["owner/name"], "hours": 7}`, for at most 12 hours |
+| `POST /api/shift/stop` | `{}`. The current step finishes |
+| `POST /api/units/<key>/decision` | `{"decision": "approved"}` or `"rejected"` |
+
+A `POST` needs the content type `application/json`. An error is `{"error": "..."}`.
 
 ### What the agents can do
 

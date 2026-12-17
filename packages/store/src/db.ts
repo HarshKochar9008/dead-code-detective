@@ -36,6 +36,7 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS events_by_shift ON events (shiftId, seq);
   CREATE INDEX IF NOT EXISTS events_by_kind ON events (json_extract(data, '$.kind'), seq);
+  CREATE INDEX IF NOT EXISTS events_by_ref ON events (json_extract(data, '$.ref'), seq);
   CREATE TABLE IF NOT EXISTS heads (repo TEXT PRIMARY KEY, commitId TEXT NOT NULL, checkedAt TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS pushes (
     repo TEXT NOT NULL, branch TEXT NOT NULL, pushed TEXT, intended TEXT NOT NULL, PRIMARY KEY (repo, branch)

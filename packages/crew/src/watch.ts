@@ -2,7 +2,7 @@ import type { PrRow } from "@dcd/contracts";
 import type { Store } from "@dcd/store";
 import type { Deps } from "./deps.ts";
 import type { Journal } from "./journal.ts";
-import { gateText } from "./step-log.ts";
+import { CHECK_FAILED, gateText } from "./step-log.ts";
 import { candidateOf, shortCommit } from "./work.ts";
 import { messageOf } from "./workflows/steps.ts";
 
@@ -39,7 +39,7 @@ export class Watch {
       await look();
     } catch (error) {
       const id = `check.failed:${this.#journal.now()}:${what}`;
-      this.#journal.write({ id, kind: "check.failed", message: `Could not check ${what}: ${messageOf(error)}` });
+      this.#journal.write({ id, kind: CHECK_FAILED, message: `Could not check ${what}: ${messageOf(error)}` });
     }
   }
 

@@ -42,6 +42,10 @@ export const SurveyRow = z.strictObject({
 });
 export type SurveyRow = z.infer<typeof SurveyRow>;
 
+/** What a person said about a cleanup unit. */
+export const Decision = z.enum(["approved", "rejected"]);
+export type Decision = z.infer<typeof Decision>;
+
 /** How the work on a cleanup unit ended. */
 export const Outcome = z.enum([
   "pr-opened",

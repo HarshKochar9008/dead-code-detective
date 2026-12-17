@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Journal } from "./journal.ts";
 import type { Jobs, UnfinishedJob } from "./jobs.ts";
 import type { Limits } from "./limits.ts";
-import { STEP_PARKED, STEP_STARTED } from "./step-log.ts";
+import { JOB_FAILED, STEP_PARKED, STEP_STARTED } from "./step-log.ts";
 import { type Work, candidateOf, shortCommit, toWork } from "./work.ts";
 import { threadId } from "./workflows/steps.ts";
 
@@ -89,7 +89,7 @@ export class Queue {
     const updatedAt = this.#journal.now();
     this.#journal.write({
       id: failedId(thread),
-      kind: "job.failed",
+      kind: JOB_FAILED,
       message: `The ${kind} job for ${subject} failed and is left out: ${reason}`,
       repo,
       threadId: thread,

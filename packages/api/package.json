@@ -1,0 +1,16 @@
+{
+  "name": "@dcd/api",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@dcd/contracts": "0.0.0",
+    "@dcd/crew": "0.0.0",
+    "@dcd/integrations": "0.0.0",
+    "@dcd/store": "0.0.0",
+    "fastify": "5.12.10",
+    "zod": "4.6.7"
+  }
+}
