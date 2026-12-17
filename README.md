@@ -212,14 +212,30 @@ is work, and removes it once there is nothing left to do.
 
 ## SonarQube
 
-The project's quality gate runs in CI on every push to `main` and every pull request, and Tirion's own Vortex check is not used because the SonarQube
-organisation does not have Vortex enabled.
+The project's quality gate runs in CI on every push to `main` and every pull request.
+
+The Cleaner can also use Tirion's own SonarQube check, Vortex. When Tirion reports that Vortex found issues in a change,
+the Cleaner refuses the patch; a change Vortex did not look at counts as "not available", never as clean. To turn it on,
+set the `TIRION_VORTEX_*` values in `.env`, or run `tirion vortex setup` once. Vortex must first be enabled for the
+SonarQube Cloud organisation. It is not enabled for this project's organisation yet (`tirion vortex setup` answers "Vortex
+is not enabled for the organization"), so for now the crew runs without it.
 
 ## Built with
 
-- **Tirion** is the main build tool.
-- **Claude Code** was used for the design, the plan, the mockups, supervising runs and reviewing diffs. It also wrote most of
-  the first dashboard (Task 15), when Tirion's model quota ran out partway through.
+- **Tirion** built the crew and everything behind the dashboard: the contracts, the finding keys and detectors, isolated
+  commands and worktrees, the Cleaner, GitHub and SonarQube's gate, the Investigator, the Auditor, the real crew, the
+  morning report and the local API. That is the first 16 commits; each says "Built with Tirion, reviewed and checked
+  with Claude Code".
+- **Claude Code** was used for the design, the plan, the mockups, supervising Tirion's runs and reviewing every diff. It
+  also wrote:
+  - most of the first dashboard (Command Centre, Finding Details and Morning Report), after Tirion started it and its
+    model quota ran out;
+  - all later work on the web interface: the front door with the owl and the game, the redesigns, the dark theme, the
+    honeycomb, the logo and the gun;
+  - one change to the API so it can serve the gun's sound (the `.mp3` type and `media-src 'self'`).
+
+  Their commit messages say so, except `cd1925f`, a small revert of the dashboard's bar that Claude Code also wrote.
+- The gunshot is a sound effect the project's author downloaded for the front door.
 
 ## Licence
 
