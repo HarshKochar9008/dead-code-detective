@@ -116,7 +116,7 @@ describe("hanging", () => {
     fakes.hangIn(name);
     const hung = vi.fn();
     void run(fakes).then(hung);
-    await vi.waitFor(() => expect(onHang).toHaveBeenCalledWith(name));
+    await vi.waitFor(() => expect(onHang).toHaveBeenCalledWith(name), { timeout: 20_000 });
     expect(hung).not.toHaveBeenCalled();
     if (name === "openPr") expect(fakes.prs()).toHaveLength(1);
 

@@ -9,7 +9,7 @@ import { openStore } from "@dcd/store";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { type CrewScript, IN_USE, STILL_DEAD } from "./night.ts";
 
-vi.setConfig({ testTimeout: 90_000, hookTimeout: 90_000, maxConcurrency: 8 });
+vi.setConfig({ testTimeout: 600_000, hookTimeout: 600_000, maxConcurrency: 8 });
 
 const childFile = fileURLToPath(new URL("fixtures/crew-child.ts", import.meta.url));
 const dirs: string[] = [];

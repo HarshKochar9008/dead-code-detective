@@ -80,12 +80,17 @@ function fixedPart(node: ts.Expression): Fixed {
   return ts.isCallExpression(node) ? fixedCall(node) : UNKNOWN;
 }
 
+/** The part of a glob before its first wildcard. Exported for its test: a target's glob can be long and hostile. */
+export function globStart(pattern: string): string {
+  return pattern.split(GLOB_SYNTAX, 1)[0] ?? "";
+}
+
 function globPrefixes(argument: ts.Expression): string[] {
   const patterns = ts.isArrayLiteralExpression(argument) ? [...argument.elements] : [argument];
   return patterns
     .map((pattern) => (ts.isStringLiteralLike(pattern) ? pattern.text : ""))
     .filter((pattern) => !pattern.startsWith("!"))
-    .map((pattern) => pattern.split(GLOB_SYNTAX, 1)[0] ?? "");
+    .map(globStart);
 }
 
 /** The text of a plain callee such as `a.b`. A long chain of calls is none, and reading it would be slow. */

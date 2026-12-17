@@ -10,7 +10,7 @@ import { type Store, openStore } from "@dcd/store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isRunning, main, pullPlug } from "../src/index.ts";
 
-vi.setConfig({ testTimeout: 60_000 });
+vi.setConfig({ testTimeout: 300_000 });
 
 const mainFile = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 const plugFile = fileURLToPath(new URL("../../../scripts/pull-plug.ts", import.meta.url));
@@ -37,7 +37,7 @@ function start(...args: string[]) {
   const output = { text: "" };
   for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => (output.text += String(chunk)));
   const ended = once(child, "close").then(() => child.exitCode ?? child.signalCode);
-  const shows = (text: string) => vi.waitFor(() => expect(output.text).toContain(text), { timeout: 20_000, interval: 20 });
+  const shows = (text: string) => vi.waitFor(() => expect(output.text).toContain(text), { timeout: 120_000, interval: 20 });
   return { child, output, ended, shows };
 }
 

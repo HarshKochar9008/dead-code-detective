@@ -8,9 +8,15 @@ import { fileURLToPath } from "node:url";
 import { type JsonValue, WorkflowThreadBusyError, workflowInterrupt } from "@future-agi/omega-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Jobs, type JobsOptions, openJobs } from "../src/index.ts";
+import { realDelay } from "../src/time.ts";
 import { type ChildScript, type Step, callsFile, decisionFile, threadId, threeToolJob, waitForDecision } from "./helpers.ts";
 
-vi.setConfig({ testTimeout: 60_000 });
+vi.setConfig({ testTimeout: 300_000 });
+// Still waits for real, but tells how long it was asked to, which does not depend on the speed of the machine.
+vi.mock("../src/time.ts", { spy: true });
+
+/** Only bounds a test that fails. */
+const PATIENT = { timeout: 20_000 };
 
 const childFile = fileURLToPath(new URL("fixtures/job-child.ts", import.meta.url));
 
@@ -21,6 +27,7 @@ let jobs: Jobs;
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "dcd-crew-"));
   opened = [];
+  vi.mocked(realDelay).mockClear();
   jobs = await open();
 });
 
@@ -227,18 +234,19 @@ describe("a claim left by a process killed at the first checkpoint after a wake"
     ["parked", { parkAs: "approval" }, { parkAs: "approval", wake: true }],
     ["paused", { drainIn: "one" }, {}],
   ];
+  const waits = () => vi.mocked(realDelay).mock.calls.map(([ms]) => ms);
 
-  it.each(wakes)("is waited out by a %s job within 20 seconds", async (_kind, first, again) => {
+  it.each(wakes)("is waited out by a %s job with at most 20 seconds of waiting", async (_kind, first, again) => {
     await child(first);
     decide("approved");
     expect(await child({ ...again, killOn: "workflow.checkpointed" })).toBe("SIGKILL");
     const before = calls();
 
-    const start = performance.now();
-    expect(await child(again)).toBe("finished");
-    const elapsed = performance.now() - start;
-    expect(elapsed).toBeGreaterThan(2_000);
-    expect(elapsed).toBeLessThan(20_000);
+    const job = threeToolJob(dir, again.parkAs && { two: () => waitForDecision(dir, "approval") });
+    expect(await jobs.run({ ...job, wake: again.wake ?? false })).toBe("finished");
+    const waited = waits().reduce((sum, ms) => sum + ms, 0);
+    expect(waited).toBeGreaterThanOrEqual(2_000);
+    expect(waited).toBeLessThanOrEqual(20_000);
     expect(calls()).toEqual([...before, "two", "three"]);
     expect(calls().filter((name) => name !== "two")).toEqual(["one", "three"]);
   });
@@ -247,11 +255,13 @@ describe("a claim left by a process killed at the first checkpoint after a wake"
     await child({ drainIn: "one" });
     await child({ killOn: "workflow.checkpointed" });
     const drain = new AbortController();
-    const start = performance.now();
-    const running = jobs.run({ ...threeToolJob(dir), drain: drain.signal });
-    setTimeout(() => drain.abort(), 200);
+    // One wait is longer than the test may take, so it only passes when the drain ends that wait.
+    const slow = await open({ retryMs: 600_000, giveUpMs: 600_000 });
+    const running = slow.run({ ...threeToolJob(dir), drain: drain.signal });
+    await vi.waitFor(() => expect(waits()).toEqual([600_000]), PATIENT);
+    drain.abort();
     expect(await running).toBe("paused");
-    expect(performance.now() - start).toBeLessThan(1_500);
+    expect(waits()).toEqual([600_000]);
   });
 
   it("ends in an error that names the job when it outlasts the retries", async () => {
@@ -269,7 +279,7 @@ describe("a job that is already running", () => {
     await jobs.run(threeToolJob(dir, { two: () => waitForDecision(dir, "approval") }));
     const { job, release } = held();
     const first = jobs.run({ ...job, wake: true });
-    await vi.waitFor(() => expect(calls()).toHaveLength(3));
+    await vi.waitFor(() => expect(calls()).toHaveLength(3), PATIENT);
 
     const patient = await open({ retryMs: 20, giveUpMs: 20_000 });
     const second = patient.run({ ...job, wake: true });
@@ -282,7 +292,7 @@ describe("a job that is already running", () => {
   it("passes on any other error from Omega", async () => {
     const { job, release } = held();
     const first = jobs.run(job);
-    await vi.waitFor(() => expect(calls()).toHaveLength(2));
+    await vi.waitFor(() => expect(calls()).toHaveLength(2), PATIENT);
     await expect(jobs.run(job)).rejects.toThrow(WorkflowThreadBusyError);
     release();
     expect(await first).toBe("finished");

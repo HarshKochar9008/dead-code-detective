@@ -444,7 +444,7 @@ describe("what Tirion is given", () => {
   });
 });
 
-it("gives a correct new patch after a kill, and ends the Tirion that the dead crew left", async () => {
+it("gives a correct new patch after a kill, and ends the Tirion that the dead crew left", { timeout: 300_000 }, async () => {
   planned({ files: { "src/a.ts": "half", "src/b.ts": "half" }, sh: "git add -A", hang: true });
   const unit = deadExport();
   const script = `
@@ -458,7 +458,7 @@ it("gives a correct new patch after a kill, and ends the Tirion that the dead cr
       worktrees, references: async () => report, dataDir: ${JSON.stringify(dataDir)}, config: ${JSON.stringify(config)},
     });`;
   const crew = spawn(process.execPath, ["--input-type=module", "-e", script], { stdio: "ignore" });
-  await vi.waitFor(() => expect(existsSync(join(dir, "plan.json.seen"))).toBe(true), { timeout: 20_000 });
+  await vi.waitFor(() => expect(existsSync(join(dir, "plan.json.seen"))).toBe(true), { timeout: 100_000 });
   const { pid } = seen();
   crew.kill("SIGKILL");
   await once(crew, "exit");

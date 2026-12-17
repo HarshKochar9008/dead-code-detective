@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { dropProject, traceReferences } from "../src/index.ts";
+import { globStart } from "../src/modules.ts";
 import { openProject } from "../src/project.ts";
 import { commitAll, install, places, removeRepos, repoWith, unusedDependency, unusedExport, unusedFile, writeFiles } from "./helpers.ts";
 
@@ -130,12 +131,19 @@ describe("computed loads", () => {
     expect((await traceFoo({ "src/a.js": `${call};\n` })).dynamicReach).toBe(true);
   });
 
-  it("reads a long hostile glob quickly, up to its first wildcard", async () => {
+  it("reads a long hostile glob up to its first wildcard", async () => {
     const root = repoWith({ "a.js": `import.meta.glob("./plugins/${"*".repeat(150_000)}\\n");\n` });
-    const start = performance.now();
     const { modules } = await openProject(root);
-    expect(performance.now() - start).toBeLessThan(3_000);
     expect(modules.computed).toEqual([{ path: "a.js", start: 0, prefix: "./plugins/" }]);
+  });
+
+  // Takes well under 1 ms. A regex that tries again from every wildcard takes about 18 s.
+  it("cuts a long hostile glob in linear time", () => {
+    const glob = `./plugins/${"*".repeat(150_000)}\n`;
+    const before = performance.now();
+    const start = globStart(glob);
+    expect(performance.now() - before).toBeLessThan(1_000);
+    expect(start).toBe("./plugins/");
   });
 
   it("does not reach files when it loads from a package", async () => {
