@@ -142,6 +142,19 @@ describe("GET /api/findings", () => {
     expect((await bench.get("/api/findings?type=unused-file", FindingPage)).items).toEqual([]);
   });
 
+  it("finds what waits for a decision, in every shift and repository", async () => {
+    const { key } = bench.records.unit("low1", "low", { state: "parked-approval" });
+    const decided = bench.records.unit("low2", "low", { state: "parked-approval" });
+    bench.store.decide(decided.key, "rejected", at("19:40"));
+    bench.records.unit("high1", "high");
+    bench.records.finding("used", { status: "kept", confidence: null });
+
+    const { items, total } = await bench.get("/api/findings?needsDecision=true", FindingPage);
+    expect(items.map(({ symbol, unitKey }) => [symbol, unitKey])).toEqual([["low1", key]]);
+    expect(total).toBe(1);
+    expect((await bench.get("/api/findings?needsDecision=false", ApiError, 400)).error).toContain("needsDecision");
+  });
+
   it("gives the list in pages", async () => {
     for (const symbol of ["a", "b", "c"]) bench.records.finding(symbol);
     const { items, total } = await bench.get("/api/findings?limit=2&offset=1", FindingPage);

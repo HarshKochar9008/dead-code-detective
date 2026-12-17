@@ -16,7 +16,7 @@ export default defineConfig(
   ]),
   js.configs.recommended,
   {
-    files: ["**/*.ts"],
+    files: ["**/*.{ts,tsx}"],
     extends: [tseslint.configs.recommendedTypeChecked, sonarjs.configs.recommended],
     languageOptions: {
       parserOptions: {
@@ -30,7 +30,7 @@ export default defineConfig(
     },
   },
   {
-    files: ["packages/*/test/**/*.ts"],
+    files: ["packages/*/test/**/*.{ts,tsx}"],
     rules: {
       // Tests run the developer's own git, on repositories they make themselves.
       "sonarjs/no-os-command-from-path": "off",

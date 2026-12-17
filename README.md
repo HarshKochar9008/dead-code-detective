@@ -3,7 +3,8 @@
 **Status: under construction.** The crew survives being killed at any step, and its real parts are built: the analysis,
 the two agents with a model, Tirion, GitHub and SonarQube. They have only been tested together on a small local
 repository, with stand-ins for GitHub, SonarQube, the model and Tirion. **Nothing has run against a real repository with a
-real model yet.** The morning report and the API are built. The dashboard is not.
+real model yet.** The morning report, the API and a plain working dashboard are built; the dashboard gets its final look
+next.
 
 ## What it will do
 
@@ -24,6 +25,7 @@ npm run typecheck
 npm run lint
 npm test
 npm run coverage
+npm run build       # the dashboard, into packages/web/dist
 ```
 
 ## Setting it up
@@ -77,6 +79,16 @@ own, at most `CLEANER_MAX_REQUESTS`.
 
 The log is in `runs/<shift>/log.txt`. Ctrl+C lets the current step finish.
 
+To run the crew, the API and the dashboard in one terminal, build the dashboard once and start them together:
+
+```sh
+npm run build
+npm start                  # the crew, and the API with the dashboard on http://127.0.0.1:4310
+npm start -- --fakes       # the same with fakes
+```
+
+Ctrl+C reaches both. If the crew ends, the API stays, so the dashboard can say that the crew is down and how to start it.
+
 ### The morning report
 
 `runs/<shift>/report.md` says what needs your decision, which pull requests are there, how the night went, what was kept
@@ -110,7 +122,7 @@ decisions for it. It listens on this computer only, and refuses other sites and 
 |---|---|
 | `GET /api/status` | Whether the crew is up, the shift, the running step, counts and use |
 | `GET /api/repos` | The repositories in `repos.json` and their last survey |
-| `GET /api/findings` | A page of findings. Takes `repo`, `type`, `confidence`, `status`, `limit` and `offset` |
+| `GET /api/findings` | A page of findings. Takes `repo`, `type`, `confidence`, `status`, `needsDecision=true`, `limit` and `offset` |
 | `GET /api/findings/<key>` | One finding with its evidence, change, checks, decision and history. Takes `repo` |
 | `GET /api/units/<key>` | One change with its findings and history |
 | `GET /api/events` | A page of events. Takes `after` and `limit` |
@@ -121,6 +133,25 @@ decisions for it. It listens on this computer only, and refuses other sites and 
 | `POST /api/units/<key>/decision` | `{"decision": "approved"}` or `"rejected"` |
 
 A `POST` needs the content type `application/json`. An error is `{"error": "..."}`.
+
+### The dashboard
+
+The API serves it from `packages/web/dist`, so it needs `npm run build` first. It has three screens:
+
+- **Command Centre** (`/`): whether the crew is up, the step that runs, counts, what waits for you, recent events and the
+  repositories. It starts a shift for the repositories and hours you choose, and stops one after the current step.
+- **Finding Details** (`/findings/<repo>/<key>`): the evidence with file and line, the Investigator's opinion, the verdict's
+  reasons, the diff, the checks before and after, the audit, and the pull request with SonarQube's result. Approve or keep
+  the change there. If someone decided first, it says which decision counts.
+- **Morning Report** (`/report/<shift>`): the report, in the order of `report.md`.
+
+It follows the event stream and loads what it shows again at most once a second. If the stream is lost it asks every 5
+seconds, and says so at the top right; a screen that could not be loaded again says how old its data is. When the crew is
+down, every screen shows the command that starts it again. A run with fakes is labelled on every screen. Text from a
+repository is only ever shown as text, and a pull request is linked only if its address is on `https://github.com`.
+
+To work on the dashboard, run the API and then `npm run web`, which serves it on Vite's port and passes `/api/` on to the
+API.
 
 ### What the agents can do
 
@@ -164,7 +195,8 @@ organisation does not have Vortex enabled.
 ## Built with
 
 - **Tirion** is the main build tool.
-- **Claude Code** was used for the design, the plan, the mockups, supervising runs and reviewing diffs.
+- **Claude Code** was used for the design, the plan, the mockups, supervising runs and reviewing diffs. It also wrote most of
+  the first dashboard (Task 15), when Tirion's model quota ran out partway through.
 
 ## Licence
 

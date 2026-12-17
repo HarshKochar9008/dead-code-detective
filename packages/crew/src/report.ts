@@ -1,16 +1,17 @@
-import type {
-  ActivityEvent,
-  Failure,
-  FindingRow,
-  KeptFinding,
-  Night,
-  OpenDecision,
-  Report,
-  ReportedPr,
-  Shift,
-  SurveyRow,
-  UnitRow,
-  Waiting,
+import {
+  type ActivityEvent,
+  type Failure,
+  type FindingRow,
+  type KeptFinding,
+  type Night,
+  type OpenDecision,
+  type Report,
+  type ReportedPr,
+  type Shift,
+  type SurveyRow,
+  type UnitRow,
+  type Waiting,
+  isReady,
 } from "@dcd/contracts";
 import type { Store } from "@dcd/store";
 import type { CrewConfig } from "./config.ts";
@@ -104,11 +105,6 @@ function pullRequestsOf({ store, units }: Scope): ReportedPr[] {
       .filter(({ unitKey }) => unitKey === unit.key)
       .map(({ number, url, state, draft, gate }) => ({ ...nameOf(store, unit), number, url, state, draft, gate })),
   );
-}
-
-/** Open, out of draft and passed by SonarQube. */
-export function isReady({ state, draft, gate }: Pick<ReportedPr, "state" | "draft" | "gate">): boolean {
-  return state === "open" && !draft && gate === "passed";
 }
 
 function nightOf({ store, config, shift, events, units }: Scope): Night {

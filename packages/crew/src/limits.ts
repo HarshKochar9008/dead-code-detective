@@ -1,10 +1,11 @@
+import { count } from "@dcd/contracts";
 import type { Store, UseKind } from "@dcd/store";
 import type { JsonObject } from "@future-agi/omega-core";
 import { z } from "zod";
 import type { CrewConfig } from "./config.ts";
 import { BudgetError } from "./deps.ts";
 import type { Journal } from "./journal.ts";
-import { count, hasStarted } from "./step-log.ts";
+import { hasStarted } from "./step-log.ts";
 import type { Work } from "./work.ts";
 import { type JobKind, threadId } from "./workflows/steps.ts";
 

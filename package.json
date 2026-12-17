@@ -12,13 +12,16 @@
     "packages/*"
   ],
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p packages/web",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
     "crew": "node packages/crew/src/main.ts",
     "api": "node packages/api/src/main.ts",
-    "demo:pull-plug": "node scripts/pull-plug.ts"
+    "demo:pull-plug": "node scripts/pull-plug.ts",
+    "web": "vite --config packages/web/vite.config.ts",
+    "build": "vite build --config packages/web/vite.config.ts",
+    "start": "node scripts/start.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -1,10 +1,20 @@
-import { type ActivityEvent, type Agent, AuditDecision, GateStatus, Patch, PrRow, ValidationReport, Verdict } from "@dcd/contracts";
+import {
+  type ActivityEvent,
+  type Agent,
+  AuditDecision,
+  GateStatus,
+  Patch,
+  PrRow,
+  ValidationReport,
+  Verdict,
+  count,
+  duration,
+} from "@dcd/contracts";
 import type { Store } from "@dcd/store";
 import type { JsonObject } from "@future-agi/omega-core";
 import { z } from "zod";
 import type { StepWatcher } from "./deps.ts";
 import type { Journal } from "./journal.ts";
-import { duration } from "./time.ts";
 import type { Work } from "./work.ts";
 import { Ending, type JobKind } from "./workflows/steps.ts";
 
@@ -62,11 +72,6 @@ const GATE_TEXT: Record<GateStatus, (what: string) => string> = {
 };
 
 export const gateText = (gate: GateStatus, what: string): string => GATE_TEXT[gate](what);
-
-/** "1 line", "2 lines". */
-export function count(amount: number, noun: string): string {
-  return `${amount} ${noun}${amount === 1 ? "" : "s"}`;
-}
 
 const because = (reasons: string[]) => (reasons.length > 0 ? `: ${reasons.join("; ")}` : "");
 

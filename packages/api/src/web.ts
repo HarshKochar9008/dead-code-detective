@@ -12,10 +12,14 @@ const TYPES: Record<string, string> = {
   ".png": "image/png",
   ".svg": "image/svg+xml",
   ".txt": "text/plain; charset=utf-8",
+  ".woff": "font/woff",
   ".woff2": "font/woff2",
 };
 
 const NOT_BUILT = "The API is running. The dashboard is not built yet. See /api/status for the state of the crew.\n";
+
+/** Screens whose address ends with a name that may have a dot in it. */
+const NAMED_SCREEN = /^\/(?:findings|report)\//;
 
 /** The address of every plain file in the folder. Links are left out, because they can lead anywhere. */
 function filesIn(dir: string): Map<string, string> {
@@ -35,7 +39,7 @@ function filesIn(dir: string): Map<string, string> {
 export function serveWeb(app: FastifyInstance, dir: string | undefined): void {
   app.get("/*", async (request, reply) => {
     const path = decodeURIComponent(request.url.split("?")[0] ?? "/");
-    const isPage = extname(path) === "" && !path.startsWith("/api/");
+    const isPage = NAMED_SCREEN.test(path) || (extname(path) === "" && !path.startsWith("/api/"));
     if (dir === undefined || !existsSync(join(dir, "index.html"))) {
       if (path === "/") return reply.type("text/plain; charset=utf-8").send(NOT_BUILT);
     } else {

@@ -15,5 +15,5 @@
     "skipLibCheck": true
   },
   "include": ["packages/*/src", "packages/*/test", "scripts", "vitest.config.ts"],
-  "exclude": ["packages/analysis/test/fixtures"]
+  "exclude": ["packages/analysis/test/fixtures", "packages/web"]
 }

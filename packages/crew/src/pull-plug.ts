@@ -1,8 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
+import { duration } from "@dcd/contracts";
 import { type Store, openStore } from "@dcd/store";
 import { type LockOwner, lockOwner } from "./lock.ts";
 import { CREW_STARTED, PLACE_KINDS, STEP_STARTED } from "./step-log.ts";
-import { duration, realDelay } from "./time.ts";
+import { realDelay } from "./time.ts";
 
 const POLL_MS = 50;
 const GIVE_UP_MS = 10_000;

@@ -17,6 +17,8 @@ export const FindingsQuery = PageQuery.extend({
   type: FindingType.exactOptional(),
   confidence: Confidence.exactOptional(),
   status: FindingRow.shape.status.exactOptional(),
+  /** Only findings whose change waits for a person. */
+  needsDecision: z.literal("true").exactOptional(),
 });
 export type FindingsQuery = z.infer<typeof FindingsQuery>;
 

@@ -1,0 +1,63 @@
+// @vitest-environment jsdom
+import { screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { KEY, REPO, UNIT, fakeApi, openAt, report, shift, status } from "./helpers.tsx";
+
+describe("the Morning Report", () => {
+  it("gives the sections in the order of report.md", async () => {
+    fakeApi({ "GET /api/status": status({ latestShift: shift() }), "GET /api/shifts/s1/report": report() });
+    openAt("/report/s1");
+
+    expect(await screen.findByRole("heading", { level: 1, name: /1 pull request is ready for review/ })).toBeTruthy();
+    const titles = screen.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent);
+    expect(titles).toEqual([
+      "Needs your decision: 0",
+      "Pull requests: 0",
+      "How the night went",
+      "Kept: 0",
+      "Failed or blocked: 0",
+      "Waiting",
+      "Full record",
+    ]);
+    expect(screen.getByText("The crew has 3 findings: 1 kept, 2 that may be dead, 0 without a verdict.")).toBeTruthy();
+    expect(screen.getByText("runs/s1/log.txt")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Morning Report" }).getAttribute("href")).toBe("/report/s1");
+  });
+
+  it("links each decision to its finding, and lists pull requests, interruptions, kept, failed and waiting work", async () => {
+    fakeApi({
+      "GET /api/status": status(),
+      "GET /api/shifts/s1/report": report({
+        fake: true,
+        decisions: [{ unitKey: UNIT, repo: REPO, path: "src/a.ts", symbols: ["oldHelper"], confidence: "low", findingKeys: [KEY], reasons: ["A dynamic import may reach it."], patch: null }],
+        pullRequests: [{ unitKey: UNIT, repo: REPO, path: "src/b.ts", symbols: ["b"], number: 53, url: "https://github.com/o/r/pull/53", state: "open", draft: false, gate: "failed" }],
+        night: {
+          ...report().night,
+          interruptions: [{ cause: "killed", from: "2026-12-17T02:41:00.000Z", to: "2026-12-17T02:44:00.000Z", ms: 180_000, resumedAt: { step: "validate", repo: REPO } }],
+          failedLooks: 2,
+        },
+        kept: [{ key: KEY, repo: REPO, path: "src/c.ts", symbol: "used", by: "evidence", reasons: ["Called from src/d.ts"] }],
+        failures: [{ problem: "validation-failed", repo: REPO, path: "src/e.ts", symbols: ["flag"], reason: "A test broke." }],
+        waiting: { units: [], fullRepos: [{ repo: REPO, open: 5, cap: 5 }], budget: ["model"], findings: 4, repos: [] },
+      }),
+    });
+    openAt("/report/s1");
+
+    expect(await screen.findByRole("heading", { level: 1, name: /^FAKE: / })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Review oldHelper" }).getAttribute("href")).toBe(`/findings/${encodeURIComponent(REPO)}/${KEY}`);
+    expect(screen.getByText(/open, SonarQube failed/)).toBeTruthy();
+    expect(screen.getByText(/3 min 0 s: the crew was killed or crashed. It went on at validate./)).toBeTruthy();
+    expect(screen.getByText(/2 looks at GitHub or SonarQube failed/)).toBeTruthy();
+    expect(screen.getByText(/Called from src\/d.ts/)).toBeTruthy();
+    expect(screen.getByText(/the checks got worse, so no pull request was opened. A test broke./)).toBeTruthy();
+    expect(screen.getByText(/The limit of 400 model calls was reached/)).toBeTruthy();
+    expect(screen.getByText("4 findings not worked through yet.")).toBeTruthy();
+    expect(screen.getByText("runs-fakes/s1/log.txt")).toBeTruthy();
+  });
+
+  it("shows a shift that does not exist as an error", async () => {
+    fakeApi({ "GET /api/status": status(), "GET /api/shifts/nope/report": () => ({ status: 404, body: { error: "There is no shift nope" } }) });
+    openAt("/report/nope");
+    expect((await screen.findByRole("alert")).textContent).toContain("There is no shift nope");
+  });
+});

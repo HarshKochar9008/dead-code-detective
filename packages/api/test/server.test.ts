@@ -167,7 +167,8 @@ describe("the dashboard", () => {
 
     it.each([
       ["/", "text/html", "<title>Detective</title>"],
-      ["/findings/abc?repo=x", "text/html", "<title>Detective</title>"],
+      ["/findings/owner%2Fname.js/0123456789ab", "text/html", "<title>Detective</title>"],
+      ["/report/shift.1", "text/html", "<title>Detective</title>"],
       ["/assets/app-1.js", "text/javascript", "run()"],
     ])("serves %s as %s", async (url, type, body) => {
       const response = await load(url);

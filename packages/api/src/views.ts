@@ -10,8 +10,9 @@ import {
   type Status,
   type UnitDetail,
   type UnitRow,
+  isReady,
 } from "@dcd/contracts";
-import { CREW_STOPPED, PLACE_KINDS, STEP_STARTED, isReady, stepOf } from "@dcd/crew";
+import { CREW_STOPPED, PLACE_KINDS, STEP_STARTED, stepOf } from "@dcd/crew";
 import type { RepoConfig } from "@dcd/integrations";
 import type { Store } from "@dcd/store";
 import { z } from "zod";
@@ -44,6 +45,10 @@ function needsDecision(store: Store, { key, state }: UnitRow): boolean {
   return state === "parked-approval" && store.decision(key) === undefined;
 }
 
+function undecidedUnits(store: Store): UnitRow[] {
+  return store.units({ state: "parked-approval" }).filter((unit) => needsDecision(store, unit));
+}
+
 function countsOf(store: Store): Status["counts"] {
   const statuses = store.findings().map(({ status }) => status);
   const countOf = (wanted: FindingRow["status"]) => statuses.filter((status) => status === wanted).length;
@@ -53,7 +58,7 @@ function countsOf(store: Store): Status["counts"] {
     investigated: statuses.length - countOf("candidate"),
     dead: countOf("dead"),
     kept: countOf("kept"),
-    needDecision: store.units({ state: "parked-approval" }).filter((unit) => needsDecision(store, unit)).length,
+    needDecision: undecidedUnits(store).length,
     openPrs: openPrs.length,
     readyPrs: openPrs.filter(isReady).length,
   };
@@ -106,8 +111,10 @@ function unitSummary(store: Store, unit: UnitRow, pr: PrRow | undefined): Findin
   };
 }
 
-export function findingsView(store: Store, { limit, offset, ...filter }: FindingsQuery): FindingPage {
-  const rows = store.findings(filter);
+export function findingsView(store: Store, query: FindingsQuery): FindingPage {
+  const { limit, offset, needsDecision: onlyUndecided, ...filter } = query;
+  const undecidedKeys = new Set(undecidedUnits(store).map(({ key }) => key));
+  const rows = store.findings(filter).filter(({ unitKey = "" }) => onlyUndecided === undefined || undecidedKeys.has(unitKey));
   const prs = prsByUnit(store);
   const items = rows.slice(offset, offset + limit).map((row): FindingSummary => {
     const unit = store.unit(row.unitKey ?? "");
