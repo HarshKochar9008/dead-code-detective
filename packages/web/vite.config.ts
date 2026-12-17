@@ -29,6 +29,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss()],
     server: { host: "127.0.0.1", cors: false, proxy: { "/api/": apiProxy(API_PORT?.trim() || "4310") } },
     // The API's content security policy refuses fonts and pictures that are written into the styles.
-    build: { outDir: "dist", emptyOutDir: true, assetsInlineLimit: 0 },
+    // three.js, in its own chunk, is loaded only by the landing page.
+    build: { outDir: "dist", emptyOutDir: true, assetsInlineLimit: 0, chunkSizeWarningLimit: 600 },
   };
 });

@@ -1,13 +1,32 @@
-import { type FindingSummary, MAX_REQUESTED_HOURS, type RepoStatus, type Status, count } from "@dcd/contracts/browser";
+import { type FindingSummary, MAX_REQUESTED_HOURS, type RepoStatus, type Status, count, isReady } from "@dcd/contracts/browser";
 import { type SubmitEvent, useState } from "react";
 import { type Outcome, useAction } from "../action.ts";
 import { api } from "../api.ts";
 import { useResource } from "../live.tsx";
 import { findingHref } from "../route.ts";
 import { useStatus } from "../status.ts";
-import { AGENT_NAMES, Button, Code, ConfidenceMark, Facts, Link, Loaded, Section, Time, clockOf } from "../ui.tsx";
+import {
+  AGENT_NAMES,
+  ActionLink,
+  Badge,
+  Button,
+  Code,
+  ConfidenceMark,
+  Dot,
+  Link,
+  Loaded,
+  Metric,
+  Section,
+  Time,
+  type Tone,
+  clockOf,
+} from "../ui.tsx";
 
-const RECENT = 15;
+/** Enough to see what the crew is doing; the rest is in the log. */
+const RECENT = 8;
+/** The newest few; the count says how many more there are. */
+const SHOWN_DECISIONS = 5;
+const SHOWN_RESULTS = 6;
 
 function headline({ crew, shift, step }: Status): string {
   if (crew === "never-started") return "The crew has not started yet.";
@@ -16,30 +35,37 @@ function headline({ crew, shift, step }: Status): string {
   return step ? "The crew is working." : "The crew is between steps.";
 }
 
+function shiftBadge({ crew, shift }: Status): { words: string; tone: Tone } {
+  if (crew === "down") return { words: shift ? "Shift interrupted" : "Crew down", tone: "critical" };
+  if (shift) return { words: `On shift until ${clockOf(shift.endsAt)}`, tone: "success" };
+  return { words: "Idle", tone: "neutral" };
+}
+
 function NowLine({ status }: Readonly<{ status: Status }>) {
-  const { step, shift } = status;
+  const { step } = status;
+  if (!step) return null;
   return (
-    <p className="mt-3 text-muted">
-      {step && (
-        <>
-          Now {AGENT_NAMES[step.agent]}: {step.message}
-          {step.repo && (
-            <>
-              {" "}
-              in <Code>{step.repo}</Code>
-            </>
-          )}
-          .{" "}
-        </>
-      )}
-      {shift && <>The shift ends at {clockOf(shift.endsAt)}.</>}
-    </p>
+    <div className="card mt-5 flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
+      <Dot tone="info" pulse />
+      <Badge tone="info">{AGENT_NAMES[step.agent]}</Badge>
+      <p className="min-w-0 flex-1 text-muted">
+        Now {AGENT_NAMES[step.agent]}: {step.message}
+        {step.repo && (
+          <>
+            {" "}
+            in <Code>{step.repo}</Code>
+          </>
+        )}
+        .
+      </p>
+    </div>
   );
 }
 
 function Said({ outcome }: Readonly<{ outcome: Outcome | undefined }>) {
+  const look = outcome?.ok === false ? "text-critical-ink" : "text-success-ink";
   return (
-    <p aria-live="polite" className={`mt-2 ${outcome?.ok === false ? "text-accent" : ""}`}>
+    <p aria-live="polite" className={`mt-2 text-sm font-medium ${look}`}>
       {outcome && (outcome.ok ? outcome.text : `Not done: ${outcome.text}`)}
     </p>
   );
@@ -50,7 +76,7 @@ function StopShift({ status }: Readonly<{ status: Status }>) {
   const { reload } = useStatus();
   const asked = status.waitingCommands.includes("stop");
   return (
-    <div>
+    <div className="text-right">
       <Button onClick={() => void run(api.stop, reload)} disabled={busy || asked}>
         {asked ? "Stop asked for" : "Stop after this step"}
       </Button>
@@ -62,15 +88,20 @@ function StopShift({ status }: Readonly<{ status: Status }>) {
 function RepoChoice({ repos, chosen, onChange }: Readonly<{ repos: RepoStatus[]; chosen: string[]; onChange: (repos: string[]) => void }>) {
   const toggle = (repo: string, on: boolean) => onChange(on ? [...chosen, repo] : chosen.filter((each) => each !== repo));
   return (
-    <fieldset>
-      <legend className="font-semibold">Repositories</legend>
-      {repos.map(({ repo, branch }) => (
-        <label key={repo} className="mt-1 flex items-center gap-2">
-          <input type="checkbox" checked={chosen.includes(repo)} onChange={(event) => toggle(repo, event.target.checked)} />
-          <Code>{repo}</Code>
-          {branch && <span className="text-muted">on {branch}</span>}
-        </label>
-      ))}
+    <fieldset className="min-w-0 flex-1">
+      <legend className="label mb-2 text-muted">Repositories</legend>
+      <div className="flex flex-wrap gap-2">
+        {repos.map(({ repo, branch }) => (
+          <label
+            key={repo}
+            className="flex h-10 cursor-pointer items-center gap-2 rounded-md border border-line-strong bg-sheet px-3 text-sm transition hover:border-accent has-checked:border-accent has-checked:bg-tint"
+          >
+            <input type="checkbox" checked={chosen.includes(repo)} onChange={(event) => toggle(repo, event.target.checked)} />
+            <span className="font-mono">{repo}</span>
+            {branch && <span className="text-muted">on {branch}</span>}
+          </label>
+        ))}
+      </div>
     </fieldset>
   );
 }
@@ -80,42 +111,41 @@ function StartForm({ repos, waiting }: Readonly<{ repos: RepoStatus[]; waiting: 
   const [hours, setHours] = useState("7");
   const { busy, outcome, run } = useAction();
   const { reload } = useStatus();
-  if (repos.length === 0) return <p>No repositories are configured. List them in repos.json, then start a shift.</p>;
+  if (repos.length === 0) return <p className="text-sm text-muted">No repositories are configured. List them in repos.json, then start a shift.</p>;
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     void run(() => api.start({ repos: chosen, hours: Number(hours) }), reload);
   };
   return (
-    <form onSubmit={submit} className="flex flex-wrap items-end gap-8">
-      <RepoChoice repos={repos} chosen={chosen} onChange={setChosen} />
-      <label className="flex flex-col">
-        <span className="font-semibold">Hours</span>
-        <input
-          type="number"
-          min="0.5"
-          max={MAX_REQUESTED_HOURS}
-          step="0.5"
-          required
-          value={hours}
-          onChange={(event) => setHours(event.target.value)}
-          className="w-24 rounded-sm border border-ink bg-sheet px-2 py-1"
-        />
-      </label>
-      <div>
+    <form onSubmit={submit}>
+      <div className="flex flex-wrap items-end gap-4">
+        <RepoChoice repos={repos} chosen={chosen} onChange={setChosen} />
+        <label className="flex flex-col">
+          <span className="label mb-2 text-muted">Hours</span>
+          <input
+            type="number"
+            min="0.5"
+            max={MAX_REQUESTED_HOURS}
+            step="0.5"
+            required
+            value={hours}
+            onChange={(event) => setHours(event.target.value)}
+            className="h-10 w-24 rounded-md border border-line-strong bg-sheet px-3 text-sm transition hover:border-ink focus:border-accent"
+          />
+        </label>
         <Button type="submit" primary disabled={busy || waiting || chosen.length === 0}>
           {waiting ? "Start asked for" : "Start a shift"}
         </Button>
-        <Said outcome={outcome} />
       </div>
+      <Said outcome={outcome} />
     </form>
   );
 }
 
-function ShiftControl({ status }: Readonly<{ status: Status }>) {
+function StartPanel({ status }: Readonly<{ status: Status }>) {
   const repos = useResource(api.repos, "repos");
-  if (status.shift) return <StopShift status={status} />;
   return (
-    <Section title="Start a shift">
+    <Section title="Start a shift" className="mt-6">
       <Loaded resource={repos} what="the repositories">
         {({ items }) => <StartForm repos={items} waiting={status.waitingCommands.includes("start")} />}
       </Loaded>
@@ -123,66 +153,117 @@ function ShiftControl({ status }: Readonly<{ status: Status }>) {
   );
 }
 
-function Counts({ status }: Readonly<{ status: Status }>) {
+function Metrics({ status }: Readonly<{ status: Status }>) {
   const { counts, use } = status;
-  const cells: [number, string, boolean][] = [
-    [counts.findings, "findings", false],
-    [counts.investigated, "investigated so far", false],
-    [counts.dead, "that may be dead", false],
-    [counts.readyPrs, "pull requests ready for review", false],
-    [counts.needDecision, "waiting for you", counts.needDecision > 0],
-  ];
   return (
-    <>
-      <ul className="mt-10 grid grid-cols-2 border-t border-ink md:grid-cols-5" aria-label="Counts">
-        {cells.map(([value, label, isUrgent]) => (
-          <li key={label} className="border-b border-line py-5 pr-4">
-            <span className={`block text-4xl ${isUrgent ? "text-accent" : ""}`}>{value}</span>
-            {label}
-          </li>
-        ))}
-      </ul>
-      <p className="mt-3 text-muted">
-        {counts.kept} kept as in use. {counts.openPrs} open pull requests. Model calls in the newest shift: {use.model.used} of{" "}
-        {use.model.cap}. Tirion runs: {use.tirion.used} of {use.tirion.cap}.
-      </p>
-    </>
+    <ul aria-label="Counts" className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
+      <li>
+        <Metric value={counts.findings} label="Findings" hint={`${counts.kept} kept as in use`} />
+      </li>
+      <li>
+        <Metric value={counts.investigated} label="Investigated" hint={`Model calls ${use.model.used} of ${use.model.cap}`} tone="info" />
+      </li>
+      <li>
+        <Metric value={counts.dead} label="Potentially dead" hint={`Tirion runs ${use.tirion.used} of ${use.tirion.cap}`} />
+      </li>
+      <li>
+        <Metric value={counts.readyPrs} label="PRs ready" hint={`${counts.openPrs} open`} tone={counts.readyPrs > 0 ? "success" : "neutral"} />
+      </li>
+      <li>
+        <Metric value={counts.needDecision} label="Awaiting review" hint="Need your decision" tone={counts.needDecision > 0 ? "critical" : "neutral"} />
+      </li>
+    </ul>
   );
 }
 
+function FindingCell({ finding }: Readonly<{ finding: FindingSummary }>) {
+  return (
+    <span className="min-w-0">
+      <span className="block truncate font-mono text-sm font-semibold">{finding.symbol}</span>
+      <span className="block truncate text-xs text-muted" title={`${finding.path} in ${finding.repo}`}>
+        {finding.path} · {finding.repo}
+      </span>
+    </span>
+  );
+}
+
+const ROW = "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 rounded-md px-2 py-2.5 transition hover:bg-paper";
+
 function DecisionRow({ finding }: Readonly<{ finding: FindingSummary }>) {
   return (
-    <li className="grid gap-2 border-b border-line py-3 md:grid-cols-[2fr_1fr_auto]">
-      <span>
-        <Code>{finding.symbol}</Code>
-        <span className="block font-mono text-sm text-muted">
-          {finding.path} in {finding.repo}
-        </span>
-      </span>
-      <ConfidenceMark confidence={finding.confidence} />
-      <Link href={findingHref(finding.repo, finding.key)} className="text-accent">
+    <li className={ROW}>
+      <FindingCell finding={finding} />
+      <ConfidenceMark confidence={finding.confidence} compact />
+      <ActionLink href={findingHref(finding.repo, finding.key)}>
         Review <span className="sr-only">{finding.symbol}</span>
-      </Link>
+      </ActionLink>
     </li>
   );
 }
 
 function Decisions({ needed }: Readonly<{ needed: number }>) {
-  const page = useResource(() => api.findings({ needsDecision: "true", limit: 50 }), `decisions-${needed}`);
+  const page = useResource(() => api.findings({ needsDecision: "true", limit: SHOWN_DECISIONS }), `decisions-${needed}`);
   return (
-    <Section title={`Waiting for your decision: ${needed}`}>
+    <Section title="Pending decisions" count={needed} tone="critical">
       <Loaded resource={page} what="the findings that wait for you">
         {({ items, total }) =>
           items.length === 0 ? (
-            <p>Nothing waits for you.</p>
+            <p className="text-sm text-muted">Nothing waits for you.</p>
           ) : (
             <>
-              <ul>
+              <ul className="-mx-2 divide-y divide-line">
                 {items.map((finding) => (
                   <DecisionRow key={finding.key} finding={finding} />
                 ))}
               </ul>
-              {total > items.length && <p className="mt-2 text-muted">And {total - items.length} more.</p>}
+              {total > items.length && <p className="mt-3 text-xs text-muted">And {total - items.length} more.</p>}
+            </>
+          )
+        }
+      </Loaded>
+    </Section>
+  );
+}
+
+const VERDICTS: Record<FindingSummary["status"], { words: string; tone: Tone }> = {
+  dead: { words: "May be dead", tone: "warning" },
+  kept: { words: "Kept", tone: "success" },
+  candidate: { words: "No verdict", tone: "neutral" },
+};
+
+function ResultRow({ finding }: Readonly<{ finding: FindingSummary }>) {
+  const verdict = VERDICTS[finding.status];
+  const pr = finding.unit?.pr;
+  return (
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 rounded-md px-2 py-2.5 transition hover:bg-paper sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
+      <FindingCell finding={finding} />
+      <span className="hidden sm:inline">
+        <Badge tone={verdict.tone}>{verdict.words}</Badge>
+      </span>
+      <span className="hidden sm:inline">{pr ? <Badge tone={isReady(pr) ? "success" : "info"}>#{pr.number}</Badge> : null}</span>
+      <Link href={findingHref(finding.repo, finding.key)} className="text-sm font-semibold">
+        Details <span className="sr-only">{finding.symbol}</span>
+      </Link>
+    </li>
+  );
+}
+
+function Results({ lastEvent }: Readonly<{ lastEvent: number }>) {
+  const page = useResource(() => api.findings({ limit: SHOWN_RESULTS }), `results-${lastEvent}`);
+  return (
+    <Section title="Investigation results">
+      <Loaded resource={page} what="the findings">
+        {({ items, total }) =>
+          items.length === 0 ? (
+            <p className="text-sm text-muted">No findings yet. They appear once a repository is surveyed.</p>
+          ) : (
+            <>
+              <ul className="-mx-2 divide-y divide-line">
+                {items.map((finding) => (
+                  <ResultRow key={`${finding.repo}-${finding.key}`} finding={finding} />
+                ))}
+              </ul>
+              {total > items.length && <p className="mt-3 text-xs text-muted">Showing {items.length} of {total}.</p>}
             </>
           )
         }
@@ -198,15 +279,21 @@ function RecentActivity({ lastEvent }: Readonly<{ lastEvent: number }>) {
       <Loaded resource={page} what="the activity">
         {({ items }) =>
           items.length === 0 ? (
-            <p>Nothing has happened yet.</p>
+            <p className="text-sm text-muted">Nothing has happened yet.</p>
           ) : (
-            <ol>
+            <ol className="relative space-y-3 border-l border-line pl-4">
               {items.toReversed().map(({ seq, event }) => (
-                <li key={seq} className="grid gap-x-6 border-b border-line py-2 md:grid-cols-[6rem_9rem_1fr_auto]">
-                  <Time iso={event.ts} withSeconds />
-                  <span className={event.agent === "system" ? "text-accent" : "font-semibold"}>{AGENT_NAMES[event.agent]}</span>
-                  <span>{event.message}</span>
-                  <span className="font-mono text-sm text-muted">{event.ref ?? event.repo ?? ""}</span>
+                <li key={seq} className="relative text-sm">
+                  <span className="absolute top-1.5 -left-[1.3rem]">
+                    <Dot tone={event.agent === "system" ? "neutral" : "info"} />
+                  </span>
+                  <span className="flex items-center gap-2 text-xs text-muted">
+                    <Time iso={event.ts} withSeconds />
+                    <span className="label">{AGENT_NAMES[event.agent]}</span>
+                  </span>
+                  <span className="mt-0.5 line-clamp-2" title={event.message}>
+                    {event.message}
+                  </span>
                 </li>
               ))}
             </ol>
@@ -237,19 +324,20 @@ function Repositories() {
           items.length === 0 ? (
             <p>No repositories are configured.</p>
           ) : (
-            items.map((repo) => (
-              <div key={repo.repo} className="mb-6">
-                <h3 className="font-mono">{repo.repo}</h3>
-                <Facts
-                  rows={[
-                    ["Branch", branchText(repo)],
-                    ["Survey", surveyText(repo)],
-                    ["SonarQube", repo.sonarProject ?? "Not configured"],
-                    ["Open pull requests", String(repo.openPrs)],
-                  ]}
-                />
-              </div>
-            ))
+            <ul className="divide-y divide-line">
+              {items.map((repo) => (
+                <li key={repo.repo} className="py-2.5 text-sm first:pt-0">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="truncate font-mono font-semibold">{repo.repo}</span>
+                    <Badge tone={repo.survey ? "success" : "neutral"}>{repo.survey ? "Surveyed" : "Not surveyed"}</Badge>
+                  </span>
+                  <span className="mt-1 block text-xs text-muted">
+                    {branchText(repo)} · {surveyText(repo)} · {count(repo.openPrs, "open pull request")} · SonarQube{" "}
+                    {repo.sonarProject ?? "not configured"}
+                  </span>
+                </li>
+              ))}
+            </ul>
           )
         }
       </Loaded>
@@ -261,26 +349,38 @@ export function CommandCentre() {
   const status = useStatus();
   return (
     <Loaded resource={status} what="the crew's status">
-      {(data) => (
-        <>
-          <div className="flex flex-wrap items-start justify-between gap-6">
-            <div>
-              <h1 aria-live="polite">{headline(data)}</h1>
-              <NowLine status={data} />
+      {(data) => {
+        const badge = shiftBadge(data);
+        return (
+          <>
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="label text-muted">Command Centre</p>
+                <div className="mt-1 flex flex-wrap items-center gap-3">
+                  <h1 aria-live="polite">{headline(data)}</h1>
+                  <Badge tone={badge.tone} dot>
+                    {badge.words}
+                  </Badge>
+                </div>
+              </div>
+              {data.shift && <StopShift status={data} />}
             </div>
-            {data.shift && <ShiftControl status={data} />}
-          </div>
-          {!data.shift && <ShiftControl status={data} />}
-          <Counts status={data} />
-          <div className="grid gap-x-12 md:grid-cols-[2fr_1fr]">
-            <div>
-              <Decisions needed={data.counts.needDecision} />
-              <RecentActivity lastEvent={data.lastEvent} />
+            <NowLine status={data} />
+            {!data.shift && <StartPanel status={data} />}
+            <Metrics status={data} />
+            <div className="mt-6 grid gap-6 lg:grid-cols-3">
+              <div className="space-y-6 lg:col-span-2">
+                <Decisions needed={data.counts.needDecision} />
+                <Results lastEvent={data.lastEvent} />
+              </div>
+              <div className="space-y-6">
+                <RecentActivity lastEvent={data.lastEvent} />
+                <Repositories />
+              </div>
             </div>
-            <Repositories />
-          </div>
-        </>
-      )}
+          </>
+        );
+      }}
     </Loaded>
   );
 }

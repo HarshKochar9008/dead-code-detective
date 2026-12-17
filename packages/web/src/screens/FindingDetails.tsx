@@ -15,7 +15,7 @@ import { type ReactNode, useCallback } from "react";
 import { useAction } from "../action.ts";
 import { ApiFailure, api, errorText } from "../api.ts";
 import { useResource } from "../live.tsx";
-import { AGENT_NAMES, Button, Code, ConfidenceMark, Facts, Link, Loaded, PrLink, Section, Time, momentOf } from "../ui.tsx";
+import { AGENT_NAMES, Badge, Button, Code, ConfidenceMark, Facts, Link, Loaded, PrLink, Section, Time, momentOf } from "../ui.tsx";
 
 const TYPE_WORDS: Record<FindingType, string> = {
   "unused-file": "Unused file",
@@ -49,11 +49,11 @@ function DecisionPanel({ detail, onDecided }: Readonly<{ detail: FindingDetail; 
   const decide = (decision: Decision) => void run(() => api.decide(unit.key, decision), onDecided);
   const checks = unit.patch ? checksText(unit.validation?.ok ?? null) : "There is no patch yet. The crew makes one after you approve.";
   return (
-    <section aria-label="Your decision" className="mt-8 flex flex-wrap items-center gap-6 border-y border-accent bg-tint px-6 py-5">
+    <section aria-label="Your decision" className="card mt-6 flex flex-wrap items-center gap-6 border-l-4 border-l-warning px-6 py-5">
       <div className="grow">
-        <p className="font-semibold">Remove this code?</p>
+        <p className="text-lg font-semibold">Remove this code?</p>
         <p>{checks} Approving lets the crew open a draft pull request. Nothing is merged.</p>
-        <p aria-live="polite" className={outcome?.ok === false ? "text-accent" : ""}>
+        <p aria-live="polite" className={`mt-1 text-sm font-medium ${outcome?.ok === false ? "text-critical-ink" : "text-success-ink"}`}>
           {outcome && (outcome.ok ? outcome.text : `Not stored: ${outcome.text}`)}
         </p>
       </div>
@@ -142,7 +142,7 @@ function Checks({ unit }: Readonly<{ unit: UnitRow }>) {
     <>
       <table className="w-full text-left">
         <thead>
-          <tr className="border-b border-ink text-sm text-muted">
+          <tr className="label border-b border-line text-muted">
             <th className="py-2">Check</th>
             <th>Before</th>
             <th>After</th>
@@ -150,7 +150,7 @@ function Checks({ unit }: Readonly<{ unit: UnitRow }>) {
         </thead>
         <tbody>
           {names.map((name) => (
-            <tr key={name} className="border-b border-line">
+            <tr key={name} className="border-b border-line text-sm">
               <th className="py-2 font-normal capitalize">{name}</th>
               <td>{checkText(find(validation.baseline, name))}</td>
               <td>{checkText(find(validation.after, name))}</td>
@@ -158,15 +158,19 @@ function Checks({ unit }: Readonly<{ unit: UnitRow }>) {
           ))}
         </tbody>
       </table>
-      <p className="mt-2">{checksText(validation.ok)}</p>
+      <p className="mt-3 text-sm">
+        <Badge tone={validation.ok ? "success" : "critical"} dot>
+          {checksText(validation.ok)}
+        </Badge>
+      </p>
     </>
   );
 }
 
 function lineLook(line: string): string {
-  if (line.startsWith("+") && !line.startsWith("+++")) return "bg-added";
-  if (line.startsWith("-") && !line.startsWith("---")) return "bg-tint";
-  return "";
+  if (line.startsWith("+") && !line.startsWith("+++")) return "border-success bg-added";
+  if (line.startsWith("-") && !line.startsWith("---")) return "border-critical bg-removed";
+  return "border-transparent";
 }
 
 /** A diff's lines have no other identity than their place. */
@@ -177,9 +181,9 @@ function numbered(diff: string): { place: number; text: string }[] {
 /** The diff as text. The + and - at the start of a line say what changed; the colour only repeats it. */
 function Diff({ diff }: Readonly<{ diff: string }>) {
   return (
-    <pre className="overflow-x-auto rounded-sm border border-line bg-sheet py-3 font-mono text-sm">
+    <pre className="max-h-[32rem] overflow-auto rounded-md border border-line bg-paper py-3 font-mono text-[13px] leading-6">
       {numbered(diff).map(({ place, text }) => (
-        <span key={place} className={`block px-4 ${lineLook(text)}`}>
+        <span key={place} className={`block border-l-4 px-4 ${lineLook(text)}`}>
           {text || " "}
         </span>
       ))}
@@ -202,13 +206,49 @@ function Change({ unit }: Readonly<{ unit: UnitRow }>) {
       ) : (
         <p>There is no patch yet.</p>
       )}
-      <h3 className="mt-6">Auditor</h3>
+      <h3 className="mt-5 mb-1">Auditor</h3>
       {audit ? (
         <p>
           {audit.approved ? "Approved" : "Refused"}. {audit.reasons.join(" ")}
         </p>
       ) : (
         <p>Not audited yet.</p>
+      )}
+    </>
+  );
+}
+
+const LATEST = 3;
+
+function EventList({ events }: Readonly<{ events: FindingDetail["history"] }>) {
+  return (
+    <ol>
+      {events.map((event) => (
+        <li key={event.id} className="grid grid-cols-[5.5rem_1fr] gap-x-4 border-b border-line py-2 text-sm">
+          <Time iso={event.ts} withSeconds />
+          <span>
+            <span className="label mr-2">{AGENT_NAMES[event.agent]}</span>
+            {event.message}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The newest few events, and the rest folded away: a finding can have dozens. */
+function History({ events }: Readonly<{ events: FindingDetail["history"] }>) {
+  if (events.length === 0) return <p>No events yet.</p>;
+  const newest = events.toReversed();
+  const rest = newest.slice(LATEST);
+  return (
+    <>
+      <EventList events={newest.slice(0, LATEST)} />
+      {rest.length > 0 && (
+        <details className="mt-2">
+          <summary className="py-2 text-sm font-semibold text-accent-strong">Show {rest.length} earlier</summary>
+          <EventList events={rest} />
+        </details>
       )}
     </>
   );
@@ -231,18 +271,18 @@ function Body({ detail, reload }: Readonly<{ detail: FindingDetail; reload: () =
   const { finding, unit, history } = detail;
   return (
     <>
-      <p className="text-muted">
+      <nav aria-label="Breadcrumb" className="text-sm text-muted">
         <Link href="/">Command Centre</Link> / <span className="font-mono">{finding.repo}</span> / <span className="font-mono">{finding.path}</span>
-      </p>
-      <h1 className="mt-2 font-mono">{finding.symbol}</h1>
-      <p className="mt-2 flex flex-wrap gap-6">
-        <span>{TYPE_WORDS[finding.type]}</span>
+      </nav>
+      <h1 className="mt-2 font-mono tracking-tight">{finding.symbol}</h1>
+      <p className="mt-3 flex flex-wrap items-center gap-2">
+        <Badge>{TYPE_WORDS[finding.type]}</Badge>
         <ConfidenceMark confidence={finding.confidence} />
-        <span>{STATUS_WORDS[finding.status]}</span>
+        <Badge tone={finding.status === "kept" ? "success" : "warning"}>{STATUS_WORDS[finding.status]}</Badge>
       </p>
       {(detail.needsDecision || detail.decision) && <DecisionPanel detail={detail} onDecided={reload} />}
-      <div className="grid gap-x-12 lg:grid-cols-2">
-        <div>
+      <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
+        <div className="space-y-6">
           <Section title="Why it was flagged">
             <p>{finding.detail}</p>
             {finding.reasons.length > 0 && (
@@ -262,30 +302,20 @@ function Body({ detail, reload }: Readonly<{ detail: FindingDetail; reload: () =
           <Section title="Where it stands">
             <Standing detail={detail} />
           </Section>
-          {unit && (
-            <Section title="Validation">
-              <Checks unit={unit} />
-            </Section>
-          )}
         </div>
-        <div>
+        <div className="space-y-6">
           {unit && (
-            <Section title="Proposed change">
-              <Change unit={unit} />
-            </Section>
+            <>
+              <Section title="Proposed change">
+                <Change unit={unit} />
+              </Section>
+              <Section title="Validation">
+                <Checks unit={unit} />
+              </Section>
+            </>
           )}
-          <Section title="History">
-            {history.length === 0 ? (
-              <p>No events yet.</p>
-            ) : (
-              <ol>
-                {history.map((event) => (
-                  <li key={event.id} className="border-b border-line py-2">
-                    <Time iso={event.ts} withSeconds /> <span className="font-semibold">{AGENT_NAMES[event.agent]}</span> {event.message}
-                  </li>
-                ))}
-              </ol>
-            )}
+          <Section title={`History: ${history.length}`}>
+            <History events={history} />
           </Section>
         </div>
       </div>

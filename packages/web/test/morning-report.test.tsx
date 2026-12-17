@@ -4,21 +4,22 @@ import { describe, expect, it } from "vitest";
 import { KEY, REPO, UNIT, fakeApi, openAt, report, shift, status } from "./helpers.tsx";
 
 describe("the Morning Report", () => {
-  it("gives the sections in the order of report.md", async () => {
+  it("gives the sections most urgent first, with the next steps and the night beside them", async () => {
     fakeApi({ "GET /api/status": status({ latestShift: shift() }), "GET /api/shifts/s1/report": report() });
     openAt("/report/s1");
 
     expect(await screen.findByRole("heading", { level: 1, name: /1 pull request is ready for review/ })).toBeTruthy();
     const titles = screen.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent);
     expect(titles).toEqual([
-      "Needs your decision: 0",
+      "Critical: 0",
+      "Needs review: 0",
       "Pull requests: 0",
+      "Safe to ignore: 0",
+      "Next steps",
       "How the night went",
-      "Kept: 0",
-      "Failed or blocked: 0",
-      "Waiting",
       "Full record",
     ]);
+    expect(screen.getByText("1 pull request is ready for review on GitHub.")).toBeTruthy();
     expect(screen.getByText("The crew has 3 findings: 1 kept, 2 that may be dead, 0 without a verdict.")).toBeTruthy();
     expect(screen.getByText("runs/s1/log.txt")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Morning Report" }).getAttribute("href")).toBe("/report/s1");

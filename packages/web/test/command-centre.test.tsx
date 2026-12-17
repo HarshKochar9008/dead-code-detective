@@ -141,7 +141,7 @@ describe("the Command Centre", () => {
     const first = screen.getByText("First thing");
     expect(second.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole("link", { name: "Review oldHelper" }).getAttribute("href")).toBe("/findings/owner%2Fharbour-ui/0123456789ab");
-    expect(calls.map(({ path }) => path)).toContain("/api/findings?needsDecision=true&limit=50");
+    expect(calls.map(({ path }) => path)).toContain("/api/findings?needsDecision=true&limit=5");
   });
 
   it("says so when the API cannot be reached", async () => {

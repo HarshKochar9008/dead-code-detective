@@ -3,8 +3,7 @@
 **Status: under construction.** The crew survives being killed at any step, and its real parts are built: the analysis,
 the two agents with a model, Tirion, GitHub and SonarQube. They have only been tested together on a small local
 repository, with stand-ins for GitHub, SonarQube, the model and Tirion. **Nothing has run against a real repository with a
-real model yet.** The morning report, the API and a plain working dashboard are built; the dashboard gets its final look
-next.
+real model yet.** The morning report, the API and the dashboard are built.
 
 ## What it will do
 
@@ -136,14 +135,28 @@ A `POST` needs the content type `application/json`. An error is `{"error": "..."
 
 ### The dashboard
 
-The API serves it from `packages/web/dist`, so it needs `npm run build` first. It has three screens:
+The API serves it from `packages/web/dist`, so it needs `npm run build` first. It is an editorial developer tool: navy text
+on warm off-white paper, white cards with a thin border and a light shadow, and blue for actions. Teal, amber and coral mark
+success, warnings and what is critical, as edges, dots and soft badges rather than blocks; text in those colours uses darker
+shades that read at 4.5:1 or more, and every colour repeats a word next to it. Content is in Hanken Grotesk, and technical
+labels, symbols and paths in IBM Plex Mono. All fonts are served by the API itself.
 
-- **Command Centre** (`/`): whether the crew is up, the step that runs, counts, what waits for you, recent events and the
-  repositories. It starts a shift for the repositories and hours you choose, and stops one after the current step.
+The first visit in a browser tab opens on a front door that fits one screen: the name, one sentence, and the night owl, a
+robot owl in 3D (three.js, loaded only there) reading a book above a game of noughts and crosses. A win or a draw unlocks
+"Enter the Command Centre"; "Skip to the dashboard" always works. Then there are three screens:
+
+- **Command Centre** (`/`): a heading with the shift's state, the step that runs, a compact panel that starts a shift for the
+  repositories and hours you choose (or stops one after the current step), five figures (findings, investigated, potentially
+  dead, PRs ready, awaiting review), then the pending decisions, the newest findings with their verdict, recent activity and
+  the repositories.
 - **Finding Details** (`/findings/<repo>/<key>`): the evidence with file and line, the Investigator's opinion, the verdict's
   reasons, the diff, the checks before and after, the audit, and the pull request with SonarQube's result. Approve or keep
   the change there. If someone decided first, it says which decision counts.
-- **Morning Report** (`/report/<shift>`): the report, in the order of `report.md`.
+- **Morning Report** (`/report/<shift>`): a summary of the shift and its outcome, four figures (patches whose checks held,
+  potentially dead, lines ready to remove in the patches that wait for you, pending reviews), and next steps taken from the
+  report. Then the report, most urgent first: Critical (failed or blocked changes and pull requests whose SonarQube check
+  failed), Needs review, Pull requests, Safe to ignore (what was kept), and Waiting; how the night went and the full record
+  sit beside them. Every figure is a count from the report; `report.md` keeps its own order.
 
 It follows the event stream and loads what it shows again at most once a second. If the stream is lost it asks every 5
 seconds, and says so at the top right; a screen that could not be loaded again says how old its data is. When the crew is

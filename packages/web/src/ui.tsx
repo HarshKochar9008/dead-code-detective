@@ -71,36 +71,89 @@ export function PrLink({ number, url }: Readonly<{ number: number; url: string }
   );
 }
 
-const LEVELS: Record<Confidence, number> = { high: 3, medium: 2, low: 1 };
-const LABELS: Record<Confidence, string> = { high: "High", medium: "Medium", low: "Low" };
+export type Tone = "neutral" | "info" | "success" | "warning" | "critical";
 
-/** Filled squares for the level, with the level in words, so that the meaning never rests on the squares alone. */
-export function ConfidenceMark({ confidence }: Readonly<{ confidence: Confidence | null }>) {
-  if (confidence === null) return <span>No confidence</span>;
-  const level = LEVELS[confidence];
+const BADGE_TONES: Record<Tone, string> = {
+  neutral: "border-line bg-paper text-muted",
+  info: "border-tint bg-tint text-accent-strong",
+  success: "border-success-soft bg-success-soft text-success-ink",
+  warning: "border-warning-soft bg-warning-soft text-warning-ink",
+  critical: "border-critical-soft bg-critical-soft text-critical-ink",
+};
+
+const DOT_TONES: Record<Tone, string> = {
+  neutral: "bg-line-strong",
+  info: "bg-accent",
+  success: "bg-success",
+  warning: "bg-warning",
+  critical: "bg-critical",
+};
+
+/** A coloured dot. It only repeats what the text next to it says. */
+export function Dot({ tone, pulse = false }: Readonly<{ tone: Tone; pulse?: boolean }>) {
   return (
-    <span className="inline-flex items-center gap-2">
-      <span aria-hidden="true" className="inline-flex gap-0.5">
-        {[1, 2, 3].map((step) => (
-          <span key={step} className={`size-2.5 border border-ink ${step <= level ? "bg-ink" : ""}`} />
-        ))}
-      </span>
-      {LABELS[confidence]} confidence
+    <span aria-hidden="true" className="relative inline-flex size-2 shrink-0">
+      {pulse && <span className={`absolute inset-0 animate-ping rounded-full opacity-60 ${DOT_TONES[tone]}`} />}
+      <span className={`relative size-2 rounded-full ${DOT_TONES[tone]}`} />
     </span>
   );
 }
 
+export function Badge({ tone = "neutral", dot = false, children }: Readonly<{ tone?: Tone; dot?: boolean; children: ReactNode }>) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${BADGE_TONES[tone]}`}>
+      {dot && <Dot tone={tone} />}
+      {children}
+    </span>
+  );
+}
+
+const CONFIDENCE_TONES: Record<Confidence, Tone> = { high: "success", medium: "warning", low: "critical" };
+const LABELS: Record<Confidence, string> = { high: "High", medium: "Medium", low: "Low" };
+
+/** How sure the crew is that the code is dead, in words and a colour that repeats them. */
+export function ConfidenceMark({ confidence, compact = false }: Readonly<{ confidence: Confidence | null; compact?: boolean }>) {
+  if (confidence === null) return <Badge>No confidence</Badge>;
+  // In a list, the word "confidence" is left to screen readers so that the row stays on one line.
+  const noun = compact ? <span className="sr-only"> confidence</span> : " confidence";
+  return (
+    <Badge tone={CONFIDENCE_TONES[confidence]} dot>
+      <span>
+        {LABELS[confidence]}
+        {noun}
+      </span>
+    </Badge>
+  );
+}
+
 export function Code({ children }: Readonly<{ children: ReactNode }>) {
-  return <code className="font-mono text-[0.9em]">{children}</code>;
+  return <code className="rounded-sm bg-paper px-1 py-px font-mono text-[0.85em]">{children}</code>;
+}
+
+const NOTICE_TONES = {
+  warning: "border-warning bg-warning-soft text-warning-ink",
+  critical: "border-critical bg-critical-soft text-critical-ink",
+  info: "border-accent bg-tint text-ink",
+} as const;
+
+/** A message with a coloured edge. Its role is set by whoever uses it. */
+export function Notice({ tone, role, children }: Readonly<{ tone: keyof typeof NOTICE_TONES; role?: "alert" | "status"; children: ReactNode }>) {
+  return (
+    <div role={role} className={`rounded-md border border-l-4 px-4 py-3 text-sm ${NOTICE_TONES[tone]}`}>
+      {children}
+    </div>
+  );
 }
 
 function Stale({ error, loadedAt }: Readonly<{ error: unknown; loadedAt: Date | undefined }>) {
   const since = loadedAt ? ` What you see is from ${clockOf(loadedAt.toISOString(), true)}.` : "";
   return (
-    <p role="status" className="mb-4 border border-accent bg-tint px-3 py-2">
-      Not up to date: {errorText(error)}
-      {since}
-    </p>
+    <div className="mb-4">
+      <Notice tone="warning" role="status">
+        Not up to date: {errorText(error)}
+        {since}
+      </Notice>
+    </div>
   );
 }
 
@@ -110,13 +163,14 @@ export function Loaded<Data>({ resource, what, children }: Readonly<{ resource: 
   if (data === undefined) {
     if (error !== undefined) {
       return (
-        <p role="alert" className="border border-accent bg-tint px-3 py-2">
+        <Notice tone="critical" role="alert">
           Could not load {what}. {errorText(error)}
-        </p>
+        </Notice>
       );
     }
     return (
-      <p role="status" className="text-muted">
+      <p role="status" className="flex items-center gap-2 text-sm text-muted">
+        <Dot tone="info" pulse />
         Loading {what}…
       </p>
     );
@@ -129,22 +183,42 @@ export function Loaded<Data>({ resource, what, children }: Readonly<{ resource: 
   );
 }
 
-export function Section({ title, children, className = "" }: Readonly<{ title: ReactNode; children: ReactNode; className?: string }>) {
+/** A card with a heading, an optional count and an optional action at the right. */
+export function Section({
+  title,
+  children,
+  className = "",
+  count,
+  action,
+  tone,
+}: Readonly<{ title: ReactNode; children: ReactNode; className?: string; count?: number; action?: ReactNode; tone?: Tone }>) {
   return (
-    <section className={`mt-10 ${className}`}>
-      <h2>{title}</h2>
+    <section className={`card p-5 ${className}`}>
+      <header className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2">
+          {tone && <Dot tone={tone} />}
+          {title}
+          {count !== undefined && (
+            <Badge tone={count > 0 && tone ? tone : "neutral"}>
+              <span className="sr-only">: </span>
+              {count}
+            </Badge>
+          )}
+        </h2>
+        {action}
+      </header>
       {children}
     </section>
   );
 }
 
-/** Rows of a label and a value, as in the mockups' evidence and repository tables. */
+/** Rows of a label and a value. */
 export function Facts({ rows }: Readonly<{ rows: [string, ReactNode][] }>) {
   return (
-    <dl className="grid grid-cols-[minmax(8rem,auto)_1fr]">
+    <dl className="grid grid-cols-[minmax(7.5rem,auto)_1fr] text-sm">
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
-          <dt className="border-b border-line py-2 pr-4 text-muted">{label}</dt>
+          <dt className="label border-b border-line py-2.5 pr-4 text-muted">{label}</dt>
           <dd className="border-b border-line py-2">{value}</dd>
         </div>
       ))}
@@ -152,7 +226,41 @@ export function Facts({ rows }: Readonly<{ rows: [string, ReactNode][] }>) {
   );
 }
 
-const BUTTON = "rounded-sm border px-4 py-2 disabled:cursor-not-allowed disabled:opacity-60";
+// Written out in full, because Tailwind only makes the classes it can read in the source.
+const METRIC_EDGES: Record<Tone, string> = {
+  neutral: "border-t-line",
+  info: "border-t-accent",
+  success: "border-t-success",
+  warning: "border-t-warning",
+  critical: "border-t-critical",
+};
+
+const METRIC_NUMBERS: Record<Tone, string> = {
+  neutral: "text-ink",
+  info: "text-accent-strong",
+  success: "text-success-ink",
+  warning: "text-warning-ink",
+  critical: "text-critical-ink",
+};
+
+/** A number that matters, with a coloured edge when it asks for attention. */
+export function Metric({ value, label, tone = "neutral", hint }: Readonly<{ value: ReactNode; label: string; tone?: Tone; hint?: ReactNode }>) {
+  return (
+    <div className={`card border-t-[3px] p-4 transition-shadow hover:shadow-raised ${METRIC_EDGES[tone]}`}>
+      <p className="label text-muted">{label}</p>
+      <p className={`display mt-2 text-3xl ${METRIC_NUMBERS[tone]}`}>{value}</p>
+      {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
+    </div>
+  );
+}
+
+const BUTTON =
+  "inline-flex h-10 items-center justify-center gap-2 rounded-md border px-4 text-sm font-semibold whitespace-nowrap transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50";
+
+const BUTTON_LOOKS = {
+  primary: "border-accent bg-accent text-white enabled:hover:border-accent-strong enabled:hover:bg-accent-strong",
+  secondary: "border-line-strong bg-sheet text-ink enabled:hover:border-ink",
+} as const;
 
 export function Button({
   children,
@@ -167,10 +275,21 @@ export function Button({
   primary?: boolean;
   type?: "button" | "submit";
 }>) {
-  const look = primary ? "border-accent bg-accent text-white" : "border-ink bg-sheet";
   return (
-    <button type={type} onClick={onClick} disabled={disabled} className={`${BUTTON} ${look}`}>
+    <button type={type} onClick={onClick} disabled={disabled} className={`${BUTTON} ${BUTTON_LOOKS[primary ? "primary" : "secondary"]}`}>
       {children}
     </button>
+  );
+}
+
+/** A link that looks like a small secondary button, for actions such as Review. */
+export function ActionLink({ href, children }: Readonly<{ href: string; children: ReactNode }>) {
+  return (
+    <Link
+      href={href}
+      className="inline-flex h-8 items-center rounded-md border border-line-strong bg-sheet px-3 text-sm font-semibold text-ink no-underline transition hover:border-accent hover:text-accent-strong hover:no-underline"
+    >
+      {children}
+    </Link>
   );
 }
