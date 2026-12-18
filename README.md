@@ -1,5 +1,9 @@
 # Dead Code Detective
 
+**New here?** Read [Dead Code Detective, explained simply](docs/OVERVIEW.md): what it does, use cases, a picture of how it works, and how to start.
+
+![How Dead Code Detective works](docs/architecture.png)
+
 **Status: under construction.** The crew survives being killed at any step, and its real parts are built: the analysis,
 the two agents with a model, Tirion, GitHub and SonarQube. They have only been tested together on a small local
 repository, with stand-ins for GitHub, SonarQube, the model and Tirion. **Nothing has run against a real repository with a

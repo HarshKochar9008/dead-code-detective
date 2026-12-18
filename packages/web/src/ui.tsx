@@ -239,11 +239,11 @@ export function Section({
 /** Rows of a label and a value. */
 export function Facts({ rows }: Readonly<{ rows: [string, ReactNode][] }>) {
   return (
-    <dl className="grid grid-cols-[minmax(7.5rem,auto)_1fr] text-sm">
+    <dl className="grid grid-cols-[minmax(7.5rem,auto)_minmax(0,1fr)] text-sm">
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
           <dt className="caption border-b border-line py-2.5 pr-4">{label}</dt>
-          <dd className="border-b border-line py-2.5">{value}</dd>
+          <dd className="min-w-0 border-b border-line py-2.5 [overflow-wrap:anywhere]">{value}</dd>
         </div>
       ))}
     </dl>

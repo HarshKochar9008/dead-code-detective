@@ -101,11 +101,11 @@ describe("GET /api/repos", () => {
     const { items } = await bench.get("/api/repos", RepoList);
     expect(items).toEqual([
       {
-        ...{ repo, branch: "main", sonarProject: "owner_a", openPrs: 0 },
+        ...{ repo, branch: "main", sonarProject: "owner_a", hold: null, openPrs: 0 },
         head: { commit, checkedAt: at("18:40") },
         survey: survey(),
       },
-      { repo: other, branch: null, sonarProject: null, head: null, survey: null, openPrs: 0 },
+      { repo: other, branch: null, sonarProject: null, hold: null, head: null, survey: null, openPrs: 0 },
     ]);
   });
 
@@ -300,6 +300,15 @@ describe("POST /api/shift/start", () => {
   ])("answers 400 to %j, says why, and stores nothing", async (body, text) => {
     expect((await bench.post("/api/shift/start", body, ApiError, 400)).error).toContain(text);
     expect(bench.store.commands()).toEqual([]);
+  });
+
+  it("answers 400 to a repository on hold, gives the reason, and stores nothing", async () => {
+    bench.repos = () => [{ repo, hold: "its history is not trusted" }, { repo: other }];
+    const { error } = await bench.post("/api/shift/start", start, ApiError, 400);
+    expect(error).toBe(`${repo} is on hold: its history is not trusted`);
+    expect(bench.store.commands()).toEqual([]);
+    const { items } = await bench.get("/api/repos", RepoList);
+    expect(items.map(({ hold }) => hold)).toEqual(["its history is not trusted", null]);
   });
 
   it("takes the longest shift that is allowed", async () => {

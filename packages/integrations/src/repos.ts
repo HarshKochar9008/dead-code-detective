@@ -10,6 +10,8 @@ export const RepoConfig = z.strictObject({
   /** The repository's default branch when missing. */
   branch: Branch.exactOptional(),
   sonarProject: z.string().min(1).exactOptional(),
+  /** Why the crew must not work on it for now. It is still listed, so a person sees it and its reason. */
+  hold: z.string().min(1).exactOptional(),
 });
 export type RepoConfig = z.infer<typeof RepoConfig>;
 
@@ -30,6 +32,14 @@ export function configOf(repos: readonly RepoConfig[], repo: string): RepoConfig
   const config = repos.find((each) => each.repo === repo);
   if (!config) throw new Error(`${repo} is not listed in repos.json`);
   return config;
+}
+
+/** The listed repositories that are on hold, with each one's reason. */
+export function heldOf(repos: readonly RepoConfig[], chosen: readonly string[]): string[] {
+  return [...new Set(chosen)].flatMap((repo) => {
+    const hold = repos.find((each) => each.repo === repo)?.hold;
+    return hold === undefined ? [] : [`${repo} is on hold: ${hold}`];
+  });
 }
 
 /** Reads the repositories that the crew may clone and whose code it may run. */

@@ -1,0 +1,202 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1080" viewBox="0 0 1600 1080" font-family="Hanken Grotesk, Inter, Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#111"/>
+    </marker>
+    <marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8a8a8a"/>
+    </marker>
+    <style>
+      .title { font-size: 34px; font-weight: 700; fill: #111; }
+      .subtitle { font-size: 17px; fill: #666; }
+      .h { font-size: 19px; font-weight: 700; fill: #111; }
+      .stage { font-size: 15px; font-weight: 700; fill: #111; letter-spacing: 1.5px; }
+      .stagenote { font-size: 13px; fill: #666; }
+      .name { font-size: 17px; font-weight: 700; fill: #111; }
+      .t { font-size: 14px; fill: #444; }
+      .small { font-size: 13px; fill: #666; }
+      .chip { font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+      .box { fill: #fff; stroke: #d9d9de; stroke-width: 1.5; }
+      .ai { fill: #fff8e8; stroke: #e7c36a; stroke-width: 1.5; }
+      .you { fill: #111; }
+      .ext { fill: #fff; stroke: #111; stroke-width: 1.5; }
+      .flow { stroke: #111; stroke-width: 2; fill: none; }
+      .link { stroke: #8a8a8a; stroke-width: 1.5; fill: none; stroke-dasharray: 6 5; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="1080" fill="#fafafa"/>
+
+  <!-- Title -->
+  <text x="40" y="62" class="title">Dead Code Detective: how it works</text>
+  <text x="40" y="94" class="subtitle">An overnight crew of six agents finds unused code, proves it is unused, removes it in small tested patches and opens draft pull requests. It never merges.</text>
+
+  <!-- ===== Left: you ===== -->
+  <text x="40" y="140" class="stage">YOU</text>
+
+  <rect x="40" y="155" width="260" height="210" rx="16" class="you"/>
+  <text x="62" y="192" font-size="17" font-weight="700" fill="#fff">1  You set it up</text>
+  <text x="62" y="224" font-size="14" fill="#ddd">• List your repositories in</text>
+  <text x="76" y="244" font-size="14" fill="#ddd">repos.json</text>
+  <text x="62" y="272" font-size="14" fill="#ddd">• Put your keys in .env</text>
+  <text x="76" y="292" font-size="14" fill="#ddd">(GitHub + AI model)</text>
+  <text x="62" y="320" font-size="14" fill="#ddd">• Pick repos and hours in</text>
+  <text x="76" y="340" font-size="14" fill="#ddd">the dashboard, press Start</text>
+
+  <rect x="40" y="640" width="260" height="230" rx="16" class="you"/>
+  <text x="62" y="677" font-size="17" font-weight="700" fill="#fff">5  You review in the</text>
+  <text x="84" y="699" font-size="17" font-weight="700" fill="#fff">morning</text>
+  <text x="62" y="731" font-size="14" fill="#ddd">• Read one Morning Report</text>
+  <text x="62" y="759" font-size="14" fill="#ddd">• Approve or reject changes</text>
+  <text x="76" y="779" font-size="14" fill="#ddd">the crew was unsure about</text>
+  <text x="62" y="807" font-size="14" fill="#ddd">• Review the draft PRs on</text>
+  <text x="76" y="827" font-size="14" fill="#ddd">GitHub; merging is yours</text>
+  <text x="62" y="855" font-size="13" fill="#aaa">Dashboard: 127.0.0.1:4310</text>
+
+  <!-- ===== Middle: the crew ===== -->
+  <rect x="340" y="120" width="920" height="830" rx="22" fill="#f1f1f3" stroke="#e2e2e6"/>
+  <text x="368" y="156" class="h">The overnight crew</text>
+  <text x="560" y="156" class="small">runs on your own computer, step by step, all night</text>
+
+  <!-- Stage 2: survey -->
+  <text x="368" y="200" class="stage">2  SURVEY</text>
+  <text x="368" y="220" class="stagenote">Is the repository healthy,</text>
+  <text x="368" y="237" class="stagenote">and what looks unused?</text>
+  <rect x="560" y="180" width="210" height="125" rx="14" class="box"/>
+  <text x="578" y="212" class="name">Test Engineer</text>
+  <text x="578" y="238" class="t">Installs the repo and runs</text>
+  <text x="578" y="258" class="t">its tests, lint and build</text>
+  <text x="578" y="278" class="t">on the unchanged code.</text>
+  <text x="578" y="296" class="small">This is the "before" score.</text>
+  <path d="M770 242 H 818" class="flow" marker-end="url(#arrow)"/>
+  <rect x="820" y="180" width="210" height="125" rx="14" class="box"/>
+  <text x="838" y="212" class="name">Scout</text>
+  <text x="838" y="238" class="t">Scans the code and lists</text>
+  <text x="838" y="258" class="t">suspects: files, exports,</text>
+  <text x="838" y="278" class="t">functions and packages that</text>
+  <text x="838" y="296" class="t">nothing seems to use.</text>
+  <path d="M1030 242 H 1068" class="flow" marker-end="url(#arrow)"/>
+  <rect x="1070" y="205" width="160" height="75" rx="38" fill="#fff" stroke="#111" stroke-width="1.5"/>
+  <text x="1150" y="238" text-anchor="middle" class="name">Suspects</text>
+  <text x="1150" y="260" text-anchor="middle" class="small">"findings"</text>
+
+  <path d="M1150 280 V 330 H 665 V 368" class="flow" marker-end="url(#arrow)"/>
+
+  <!-- Stage 3: investigate -->
+  <text x="368" y="398" class="stage">3  INVESTIGATE</text>
+  <text x="368" y="418" class="stagenote">Is each suspect really</text>
+  <text x="368" y="435" class="stagenote">unused? Find proof.</text>
+  <rect x="560" y="370" width="210" height="135" rx="14" class="box"/>
+  <text x="578" y="402" class="name">Archaeologist</text>
+  <text x="578" y="428" class="t">Searches the whole repo</text>
+  <text x="578" y="448" class="t">for anything that uses it:</text>
+  <text x="578" y="468" class="t">imports, text matches,</text>
+  <text x="578" y="488" class="t">dynamic loading, tests.</text>
+  <path d="M770 437 H 818" class="flow" marker-end="url(#arrow)"/>
+  <rect x="820" y="370" width="210" height="135" rx="14" class="ai"/>
+  <rect x="958" y="382" width="58" height="20" rx="10" fill="#e7c36a"/>
+  <text x="987" y="396" text-anchor="middle" class="chip" fill="#5a4300">AI</text>
+  <text x="838" y="402" class="name">Investigator</text>
+  <text x="838" y="428" class="t">Reads the evidence and</text>
+  <text x="838" y="448" class="t">argues for keeping it.</text>
+  <text x="838" y="468" class="t">If it finds a real use,</text>
+  <text x="838" y="488" class="t">the code is kept.</text>
+  <path d="M1030 437 H 1058" class="flow" marker-end="url(#arrow)"/>
+  <rect x="1060" y="370" width="180" height="135" rx="14" class="ai"/>
+  <rect x="1168" y="382" width="58" height="20" rx="10" fill="#e7c36a"/>
+  <text x="1197" y="396" text-anchor="middle" class="chip" fill="#5a4300">AI</text>
+  <text x="1076" y="402" class="name">Auditor</text>
+  <text x="1076" y="428" class="t">Second opinion.</text>
+  <text x="1076" y="448" class="t">Sets confidence:</text>
+  <text x="1076" y="468" class="t">high, medium or low.</text>
+
+  <!-- verdicts -->
+  <rect x="560" y="525" width="250" height="42" rx="21" fill="#e6f4ea" stroke="#1f9d55"/>
+  <circle cx="584" cy="546" r="6" fill="#1f9d55"/>
+  <text x="598" y="551" font-size="15" font-weight="700" fill="#14733d">Kept: it is in use</text>
+  <text x="826" y="543" class="small">Nothing changes.</text>
+  <text x="826" y="561" class="small">Most suspects end here.</text>
+  <rect x="1060" y="525" width="180" height="42" rx="21" fill="#fff3d6" stroke="#c98a00"/>
+  <circle cx="1084" cy="546" r="6" fill="#c98a00"/>
+  <text x="1098" y="551" font-size="15" font-weight="700" fill="#8a5d00">May be dead</text>
+  <path d="M1150 567 V 600 H 665 V 628" class="flow" marker-end="url(#arrow)"/>
+
+  <!-- Stage 4: clean up -->
+  <text x="368" y="658" class="stage">4  CLEAN UP</text>
+  <text x="368" y="678" class="stagenote">Remove it safely, prove</text>
+  <text x="368" y="695" class="stagenote">nothing broke.</text>
+  <rect x="560" y="630" width="210" height="135" rx="14" class="box"/>
+  <text x="578" y="662" class="name">Cleaner</text>
+  <text x="578" y="688" class="t">Tirion deletes the code in</text>
+  <text x="578" y="708" class="t">a separate copy of the</text>
+  <text x="578" y="728" class="t">repo, never in your own</text>
+  <text x="578" y="748" class="t">folder. One small patch.</text>
+  <path d="M770 697 H 818" class="flow" marker-end="url(#arrow)"/>
+  <rect x="820" y="630" width="210" height="135" rx="14" class="box"/>
+  <text x="838" y="662" class="name">Test Engineer</text>
+  <text x="838" y="688" class="t">Runs the same checks</text>
+  <text x="838" y="708" class="t">again. The "after" score</text>
+  <text x="838" y="728" class="t">must be as good as before,</text>
+  <text x="838" y="748" class="t">or the patch is thrown away.</text>
+  <path d="M1030 697 H 1058" class="flow" marker-end="url(#arrow)"/>
+  <rect x="1060" y="630" width="180" height="135" rx="14" fill="#fff" stroke="#111" stroke-width="1.5"/>
+  <text x="1076" y="662" class="name">Outcome</text>
+  <text x="1076" y="688" class="t">High confidence:</text>
+  <text x="1076" y="708" class="t">draft pull request</text>
+  <text x="1076" y="734" class="t">Medium or low:</text>
+  <text x="1076" y="754" class="t">waits for you first</text>
+
+  <!-- memory + budget -->
+  <rect x="368" y="800" width="420" height="120" rx="14" fill="#fff" stroke="#d9d9de"/>
+  <text x="388" y="832" class="name">Memory that survives a crash</text>
+  <text x="388" y="858" class="t">Every finished step is saved in a local database.</text>
+  <text x="388" y="878" class="t">Kill it or close the laptop: on restart it goes on</text>
+  <text x="388" y="898" class="t">where it stopped, and never repeats finished work.</text>
+  <rect x="808" y="800" width="330" height="120" rx="14" fill="#fff" stroke="#d9d9de"/>
+  <text x="828" y="832" class="name">A budget for every shift</text>
+  <text x="828" y="858" class="t">Limits on AI calls and Tirion runs.</text>
+  <text x="828" y="878" class="t">At the limit, the rest waits for</text>
+  <text x="828" y="898" class="t">the next shift. No runaway bill.</text>
+
+  <!-- flows you <-> crew -->
+  <path d="M300 260 H 338" class="flow" marker-end="url(#arrow)"/>
+  <path d="M1170 765 V 985 H 170 V 872" class="flow" marker-end="url(#arrow)"/>
+  <text x="560" y="1006" class="small">Results, the report and the draft PRs come back to you</text>
+
+  <!-- ===== Right: outside services ===== -->
+  <text x="1300" y="140" class="stage">OUTSIDE SERVICES</text>
+
+  <rect x="1300" y="160" width="260" height="140" rx="16" class="ext"/>
+  <text x="1322" y="194" class="name">GitHub</text>
+  <text x="1322" y="220" class="t">Downloads the public repos.</text>
+  <text x="1322" y="242" class="t">Pushes a branch and opens a</text>
+  <text x="1322" y="264" class="t">draft PR.</text>
+  <text x="1322" y="288" font-size="14" font-weight="700" fill="#b42318">Never merges.</text>
+  <path d="M1298 230 H 1262" class="link" marker-end="url(#arrow-muted)"/>
+
+  <rect x="1300" y="360" width="260" height="150" rx="16" class="ext"/>
+  <text x="1322" y="394" class="name">AI model</text>
+  <text x="1322" y="420" class="t">Gemini (free tier) or Claude,</text>
+  <text x="1322" y="442" class="t">set by MODEL in .env.</text>
+  <text x="1322" y="466" class="t">Gives the Investigator and</text>
+  <text x="1322" y="488" class="t">the Auditor their opinions.</text>
+  <path d="M1298 437 H 1242" class="link" marker-end="url(#arrow-muted)"/>
+
+  <rect x="1300" y="570" width="260" height="120" rx="16" class="ext"/>
+  <text x="1322" y="604" class="name">Tirion</text>
+  <text x="1322" y="630" class="t">The coding agent that the</text>
+  <text x="1322" y="652" class="t">Cleaner runs, in a sandbox</text>
+  <text x="1322" y="674" class="t">limited to its own copy.</text>
+  <path d="M1298 630 H 1268 V 615 H 720 V 628" class="link" marker-end="url(#arrow-muted)"/>
+
+  <rect x="1300" y="740" width="260" height="140" rx="16" class="ext"/>
+  <text x="1322" y="774" class="name">SonarQube</text>
+  <text x="1322" y="800" class="t">Checks the quality of each</text>
+  <text x="1322" y="822" class="t">draft PR. A PR is marked</text>
+  <text x="1322" y="844" class="t">ready only when it passes.</text>
+  <text x="1322" y="868" class="small">Optional.</text>
+  <path d="M1298 800 H 1268 V 745 H 1242" class="link" marker-end="url(#arrow-muted)"/>
+
+  <!-- footer -->
+  <text x="40" y="1056" class="small">Your keys stay in .env on your computer and are removed from every log. The dashboard answers only on this computer (127.0.0.1).</text>
+</svg>

@@ -29,7 +29,7 @@ import {
 const RECENT = 8;
 /** The newest few; the count says how many more there are. */
 const SHOWN_DECISIONS = 5;
-const SHOWN_RESULTS = 6;
+const SHOWN_RESULTS = 12;
 
 function headline({ crew, shift, step }: Status): string {
   if (crew === "never-started") return "The crew has not started yet.";
@@ -82,57 +82,205 @@ function StopShift({ status }: Readonly<{ status: Status }>) {
   );
 }
 
+/** Where the browser keeps the last choice, so the next shift starts from it. */
+const CHOSEN_KEY = "dcd:chosen-repos";
+const QUICK_HOURS = ["1", "3", "7"] as const;
+
+function savedChoice(repos: RepoStatus[]): string[] {
+  const open = repos.filter(({ hold }) => hold === null).map(({ repo }) => repo);
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(CHOSEN_KEY) ?? "null");
+    const kept = Array.isArray(saved) ? open.filter((repo) => saved.includes(repo)) : [];
+    if (kept.length > 0) return kept;
+  } catch {
+    // A choice that cannot be read is no choice.
+  }
+  return open.length === 1 ? open : [];
+}
+
+function remember(chosen: string[]): void {
+  try {
+    localStorage.setItem(CHOSEN_KEY, JSON.stringify(chosen));
+  } catch {
+    // Private windows may refuse; the choice then lasts only as long as the page.
+  }
+}
+
+/** The part after the owner, for a list in which every repository has the same owner. */
+const withoutOwner = (repo: string) => repo.slice(repo.indexOf("/") + 1);
+
+function RepoFacts({ repo }: Readonly<{ repo: RepoStatus }>) {
+  const facts: string[] = [];
+  if (repo.branch && repo.branch !== "main") facts.push(`on ${repo.branch}`);
+  if (repo.survey) facts.push(count(repo.survey.candidates, "finding"));
+  if (repo.openPrs > 0) facts.push(count(repo.openPrs, "open PR"));
+  return (
+    <span className="flex shrink-0 items-center gap-3 text-xs text-muted">
+      {facts.map((fact) => (
+        <span key={fact} className="whitespace-nowrap">
+          {fact}
+        </span>
+      ))}
+      {repo.survey ? (
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-success-ink">
+          <span aria-hidden className="size-1.5 rounded-full bg-success" />
+          Surveyed
+        </span>
+      ) : (
+        <span className="whitespace-nowrap">New</span>
+      )}
+    </span>
+  );
+}
+
+function RepoRow({ repo, oneOwner, checked, onToggle }: Readonly<{ repo: RepoStatus; oneOwner: boolean; checked: boolean; onToggle: (on: boolean) => void }>) {
+  const held = repo.hold !== null;
+  const name = oneOwner ? withoutOwner(repo.repo) : repo.repo;
+  return (
+    <li>
+      <label
+        title={held ? `On hold: ${repo.hold}` : repo.repo}
+        className={`flex min-h-12 items-center gap-3 rounded-md px-3 py-2 transition ${
+          held ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-sheet has-checked:bg-sheet"
+        }`}
+      >
+        <input type="checkbox" className="size-4 shrink-0 accent-current" checked={checked} disabled={held} onChange={(event) => onToggle(event.target.checked)} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">
+            {oneOwner && <span className="sr-only">{repo.repo.slice(0, repo.repo.indexOf("/") + 1)}</span>}
+            {name}
+          </span>
+          {held && <span className="block truncate text-xs text-warning-ink">On hold: {repo.hold}</span>}
+        </span>
+        {!held && <RepoFacts repo={repo} />}
+      </label>
+    </li>
+  );
+}
+
 function RepoChoice({ repos, chosen, onChange }: Readonly<{ repos: RepoStatus[]; chosen: string[]; onChange: (repos: string[]) => void }>) {
+  const [query, setQuery] = useState("");
+  const oneOwner = new Set(repos.map(({ repo }) => repo.split("/")[0])).size === 1;
+  const words = query.trim().toLowerCase();
+  const shown = repos.filter(({ repo }) => repo.toLowerCase().includes(words));
+  // Repositories that can be chosen first, then those on hold, each group by name.
+  const ordered = shown.toSorted((a, b) => Number(a.hold !== null) - Number(b.hold !== null) || a.repo.localeCompare(b.repo));
+  const open = repos.filter(({ hold }) => hold === null).length;
   const toggle = (repo: string, on: boolean) => onChange(on ? [...chosen, repo] : chosen.filter((each) => each !== repo));
   return (
-    <fieldset className="w-full min-w-0 sm:w-auto sm:flex-1">
-      <legend className="caption mb-2">Repositories</legend>
-      <div className="flex flex-wrap gap-2">
-        {repos.map(({ repo, branch }) => (
-          <label
-            key={repo}
-            className="flex h-10 max-w-full cursor-pointer items-center gap-2 rounded-full border border-line-strong px-4 text-sm whitespace-nowrap transition hover:border-ink has-checked:border-ink"
-          >
-            <input type="checkbox" checked={chosen.includes(repo)} onChange={(event) => toggle(repo, event.target.checked)} />
-            <span className="truncate">{repo}</span>
-            {branch && <span className="text-muted">on {branch}</span>}
-          </label>
-        ))}
+    <fieldset className="min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <legend className="caption float-left">
+          Repositories <span className="text-ink">{chosen.length}</span> of {open} chosen
+        </legend>
+        <div className="flex items-center gap-2">
+          {repos.length > 6 && (
+            <input
+              type="search"
+              aria-label="Find a repository"
+              placeholder="Find a repository"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
+              className="h-9 w-56 rounded-full border border-line-strong bg-sheet px-4 text-sm transition hover:border-ink focus:border-ink"
+            />
+          )}
+          {chosen.length > 0 && (
+            <button type="button" onClick={() => onChange([])} className="h-9 rounded-full px-3 text-sm text-muted transition hover:text-ink">
+              Clear
+            </button>
+          )}
+        </div>
       </div>
+      {chosen.length > 0 && (
+        <ul aria-label="Chosen repositories" className="mt-3 flex flex-wrap gap-2">
+          {chosen.map((repo) => (
+            <li key={repo}>
+              <button
+                type="button"
+                onClick={() => toggle(repo, false)}
+                className="inline-flex h-8 items-center gap-2 rounded-full bg-ink px-3.5 text-sm text-on-ink transition hover:bg-accent-strong"
+              >
+                {oneOwner ? withoutOwner(repo) : repo}
+                <span aria-hidden>×</span>
+                <span className="sr-only">, remove</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {ordered.length === 0 ? (
+        <p className="caption mt-4">No repository matches “{query}”.</p>
+      ) : (
+        <ul className="mt-3 grid max-h-[22rem] gap-x-4 overflow-y-auto rounded-md border border-line p-1 sm:grid-cols-2">
+          {ordered.map((repo) => (
+            <RepoRow key={repo.repo} repo={repo} oneOwner={oneOwner} checked={chosen.includes(repo.repo)} onToggle={(on) => toggle(repo.repo, on)} />
+          ))}
+        </ul>
+      )}
     </fieldset>
   );
 }
 
-function StartForm({ repos, waiting }: Readonly<{ repos: RepoStatus[]; waiting: boolean }>) {
-  const [chosen, setChosen] = useState(() => repos.map(({ repo }) => repo));
+function budgetText(chosen: number, { model, tirion }: Status["use"]): string {
+  const calls = `${model.cap - model.used} model calls and ${tirion.cap - tirion.used} Tirion runs`;
+  if (chosen <= 1) return `The shift may use ${calls}.`;
+  return `${chosen} repositories share ${calls}, about ${Math.floor((model.cap - model.used) / chosen)} calls each.`;
+}
+
+function StartForm({ repos, status }: Readonly<{ repos: RepoStatus[]; status: Status }>) {
+  const [chosen, setChosenState] = useState(() => savedChoice(repos));
   const [hours, setHours] = useState("7");
   const { busy, outcome, run } = useAction();
   const { reload } = useStatus();
+  const waiting = status.waitingCommands.includes("start");
   if (repos.length === 0) return <p className="caption">No repositories are configured. List them in repos.json, then start a shift.</p>;
+  const setChosen = (next: string[]) => {
+    setChosenState(next);
+    remember(next);
+  };
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     void run(() => api.start({ repos: chosen, hours: Number(hours) }), reload);
   };
   return (
     <form onSubmit={submit}>
-      <div className="flex flex-wrap items-end gap-4">
-        <RepoChoice repos={repos} chosen={chosen} onChange={setChosen} />
-        <label className="flex flex-col">
-          <span className="caption mb-2">Hours</span>
-          <input
-            type="number"
-            min="0.5"
-            max={MAX_REQUESTED_HOURS}
-            step="0.5"
-            required
-            value={hours}
-            onChange={(event) => setHours(event.target.value)}
-            className="h-10 w-24 rounded-full border border-line-strong px-4 text-sm transition hover:border-ink focus:border-ink"
-          />
-        </label>
-        <Button type="submit" primary disabled={busy || waiting || chosen.length === 0}>
-          {waiting ? "Start asked for" : "Start a shift"}
-        </Button>
+      <RepoChoice repos={repos} chosen={chosen} onChange={setChosen} />
+      <div className="mt-5 flex flex-wrap items-end justify-between gap-4 border-t border-line pt-5">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex flex-col">
+            <span className="caption mb-2">Hours</span>
+            <input
+              type="number"
+              min="0.5"
+              max={MAX_REQUESTED_HOURS}
+              step="0.5"
+              required
+              value={hours}
+              onChange={(event) => setHours(event.target.value)}
+              className="h-10 w-24 rounded-full border border-line-strong bg-sheet px-4 text-sm transition hover:border-ink focus:border-ink"
+            />
+          </label>
+          <div role="group" aria-label="Quick hours" className="inline-flex h-10 items-center rounded-full border border-line p-1">
+            {QUICK_HOURS.map((each) => (
+              <button
+                key={each}
+                type="button"
+                aria-pressed={hours === each}
+                onClick={() => setHours(each)}
+                className={`rounded-full px-3.5 py-1 text-sm transition ${hours === each ? "bg-ink text-on-ink" : "text-muted hover:text-ink"}`}
+              >
+                {each} h
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-4">
+          <p className="caption max-w-xs text-xs">{chosen.length === 0 ? "Choose at least one repository." : budgetText(chosen.length, status.use)}</p>
+          <Button type="submit" primary disabled={busy || waiting || chosen.length === 0}>
+            {waiting ? "Start asked for" : "Start a shift"}
+          </Button>
+        </div>
       </div>
       <Said outcome={outcome} />
     </form>
@@ -144,7 +292,7 @@ function StartPanel({ status }: Readonly<{ status: Status }>) {
   return (
     <section aria-label="Start a shift" className="mt-8 rounded-lg bg-soft p-5">
       <Loaded resource={repos} what="the repositories">
-        {({ items }) => <StartForm repos={items} waiting={status.waitingCommands.includes("start")} />}
+        {({ items }) => <StartForm repos={items} status={status} />}
       </Loaded>
     </section>
   );
@@ -276,12 +424,27 @@ function ResultRow({ finding }: Readonly<{ finding: FindingSummary }>) {
   );
 }
 
-function Rows<Item>({ items, total, none, more, children }: Readonly<{ items: Item[]; total: number; none: string; more: (rest: number) => string; children: (item: Item) => ReactNode }>) {
+function Rows<Item>({
+  items,
+  total,
+  none,
+  more,
+  onMore,
+  children,
+}: Readonly<{ items: Item[]; total: number; none: string; more: (rest: number) => string; onMore?: () => void; children: (item: Item) => ReactNode }>) {
   if (items.length === 0) return <p className="caption">{none}</p>;
+  const rest = total - items.length;
   return (
     <>
       <ul>{items.map(children)}</ul>
-      {total > items.length && <p className="caption mt-3">{more(total - items.length)}</p>}
+      {rest > 0 &&
+        (onMore ? (
+          <div className="mt-4">
+            <Button onClick={onMore}>{more(rest)}</Button>
+          </div>
+        ) : (
+          <p className="caption mt-3">{more(rest)}</p>
+        ))}
     </>
   );
 }
@@ -300,11 +463,18 @@ function Decisions({ needed }: Readonly<{ needed: number }>) {
 }
 
 function Results({ lastEvent }: Readonly<{ lastEvent: number }>) {
-  const page = useResource(() => api.findings({ limit: SHOWN_RESULTS }), `results-${lastEvent}`);
+  const [limit, setLimit] = useState(SHOWN_RESULTS);
+  const page = useResource(() => api.findings({ limit }), `results-${lastEvent}-${limit}`);
   return (
     <Loaded resource={page} what="the findings">
       {({ items, total }) => (
-        <Rows items={items} total={total} none="No findings yet. They appear once a repository is surveyed." more={(rest) => `And ${rest} more.`}>
+        <Rows
+          items={items}
+          total={total}
+          none="No findings yet. They appear once a repository is surveyed."
+          more={(rest) => (rest > SHOWN_RESULTS ? `Show ${SHOWN_RESULTS} more of ${rest}` : `Show ${rest} more`)}
+          onMore={() => setLimit(limit + SHOWN_RESULTS)}
+        >
           {(finding) => <ResultRow key={`${finding.repo}-${finding.key}`} finding={finding} />}
         </Rows>
       )}
@@ -315,7 +485,8 @@ function Results({ lastEvent }: Readonly<{ lastEvent: number }>) {
 type View = "decisions" | "results";
 
 function Work({ status }: Readonly<{ status: Status }>) {
-  const [view, setView] = useState<View>("decisions");
+  // With nothing to decide, the findings are what there is to see.
+  const [view, setView] = useState<View>(status.counts.needDecision > 0 ? "decisions" : "results");
   const decisions = view === "decisions";
   return (
     <Section
@@ -355,6 +526,14 @@ function RecentActivity({ lastEvent }: Readonly<{ lastEvent: number }>) {
                     <Time iso={event.ts} withSeconds />
                     <span>·</span>
                     <span>{AGENT_NAMES[event.agent]}</span>
+                    {event.repo && (
+                      <>
+                        <span>·</span>
+                        <span className="min-w-0 truncate" title={event.repo}>
+                          {withoutOwner(event.repo)}
+                        </span>
+                      </>
+                    )}
                   </span>
                   <span className="mt-0.5 line-clamp-2" title={event.message}>
                     {event.message}
@@ -369,46 +548,100 @@ function RecentActivity({ lastEvent }: Readonly<{ lastEvent: number }>) {
   );
 }
 
-function surveyText({ survey }: RepoStatus): string {
-  if (!survey) return "Not surveyed yet";
-  const found = count(survey.candidates, "candidate");
-  return survey.reportOnly ? `${found}. A check already fails, so nothing is removed` : found;
+/** How many repositories the list shows before it offers the rest: three full rows of three. */
+const SHOWN_REPOS = 9;
+
+function repoFacts({ branch, head, survey, openPrs, sonarProject }: RepoStatus): string[] {
+  const facts: string[] = [];
+  if (branch && branch !== "main") facts.push(`on ${branch}`);
+  if (head) facts.push(head.commit.slice(0, 7));
+  if (survey) facts.push(survey.reportOnly ? `${count(survey.candidates, "finding")}, a check fails` : count(survey.candidates, "finding"));
+  if (openPrs > 0) facts.push(count(openPrs, "open PR"));
+  if (sonarProject) facts.push("SonarQube");
+  return facts;
 }
 
-function branchText({ branch, head }: RepoStatus): string {
-  const name = branch ?? "the default branch";
-  return head ? `${name} at ${head.commit.slice(0, 7)}` : name;
+type RepoState = { words: string; tone: Tone };
+
+function repoState(repo: RepoStatus, inShift: boolean): RepoState {
+  if (repo.hold !== null) return { words: "On hold", tone: "warning" };
+  if (inShift) return { words: "In this shift", tone: "info" };
+  return repo.survey ? { words: "Surveyed", tone: "success" } : { words: "Not surveyed", tone: "neutral" };
 }
 
-function Repositories() {
-  const repos = useResource(api.repos, "repos");
+const STATE_INK: Record<Tone, string> = {
+  success: "text-success-ink",
+  warning: "text-warning-ink",
+  critical: "text-critical-ink",
+  info: "text-ink",
+  neutral: "text-muted",
+};
+
+function RepoLine({ repo, name, inShift }: Readonly<{ repo: RepoStatus; name: string; inShift: boolean }>) {
+  const state = repoState(repo, inShift);
+  const facts = repoFacts(repo);
   return (
-    <Section title="Repositories">
-      <Loaded resource={repos} what="the repositories">
-        {({ items }) =>
-          items.length === 0 ? (
-            <p>No repositories are configured.</p>
-          ) : (
-            <ul className="space-y-4">
-              {items.map((repo) => (
-                <li key={repo.repo} className="text-sm">
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="truncate font-medium">{repo.repo}</span>
-                    <Badge tone={repo.survey ? "success" : "neutral"} dot>
-                      {repo.survey ? "Surveyed" : "Not surveyed"}
-                    </Badge>
-                  </span>
-                  <span className="caption mt-1 block text-xs">
-                    {branchText(repo)} · {surveyText(repo)} · {count(repo.openPrs, "open pull request")} · SonarQube{" "}
-                    {repo.sonarProject ?? "not configured"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )
-        }
-      </Loaded>
-    </Section>
+    <li className="min-w-0 border-b border-line py-3 text-sm">
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0 truncate font-medium" title={repo.repo}>
+          {name}
+        </span>
+        <span className={`shrink-0 text-xs whitespace-nowrap ${STATE_INK[state.tone]}`}>{state.words}</span>
+      </span>
+      {repo.hold !== null ? (
+        <span className="caption mt-0.5 block truncate text-xs" title={repo.hold}>
+          {repo.hold}
+        </span>
+      ) : (
+        facts.length > 0 && <span className="caption mt-0.5 block truncate text-xs">{facts.join(" · ")}</span>
+      )}
+    </li>
+  );
+}
+
+function RepoLines({ items, shiftRepos }: Readonly<{ items: RepoStatus[]; shiftRepos: readonly string[] }>) {
+  const [all, setAll] = useState(false);
+  const oneOwner = new Set(items.map(({ repo }) => repo.split("/")[0])).size === 1;
+  // The shift's repositories first, then those with something to say, then the rest; each group by name.
+  const rank = (repo: RepoStatus) => {
+    if (shiftRepos.includes(repo.repo)) return 0;
+    if (repo.survey || repo.openPrs > 0) return 1;
+    return repo.hold === null ? 2 : 3;
+  };
+  const ordered = items.toSorted((a, b) => rank(a) - rank(b) || a.repo.localeCompare(b.repo));
+  const known = ordered.filter((repo) => rank(repo) < 2).length;
+  const shown = all ? ordered : ordered.slice(0, Math.max(known, Math.min(SHOWN_REPOS, ordered.length)));
+  const rest = ordered.length - shown.length;
+  return (
+    <>
+      <ul className="grid gap-x-10 sm:grid-cols-2 xl:grid-cols-3">
+        {shown.map((repo) => (
+          <RepoLine key={repo.repo} repo={repo} name={oneOwner ? withoutOwner(repo.repo) : repo.repo} inShift={shiftRepos.includes(repo.repo)} />
+        ))}
+      </ul>
+      {(rest > 0 || all) && (
+        <div className="mt-4">
+          <Button onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show ${rest} more`}</Button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Repositories({ status }: Readonly<{ status: Status }>) {
+  const repos = useResource(api.repos, `repos-${status.lastEvent}`);
+  const shiftRepos = status.shift?.repos ?? [];
+  return (
+    <Loaded resource={repos} what="the repositories">
+      {({ items }) => {
+        const surveyed = items.filter(({ survey }) => survey).length;
+        return (
+          <Section title="Repositories" count={items.length} note={`${surveyed} surveyed`}>
+            {items.length === 0 ? <p>No repositories are configured.</p> : <RepoLines items={items} shiftRepos={shiftRepos} />}
+          </Section>
+        );
+      }}
+    </Loaded>
   );
 }
 
@@ -433,8 +666,10 @@ export function CommandCentre() {
             <div className="space-y-10 lg:border-l lg:border-line lg:pl-12">
               <AtAGlance status={data} />
               <RecentActivity lastEvent={data.lastEvent} />
-              <Repositories />
             </div>
+          </div>
+          <div className="mt-12 border-t border-line pt-10">
+            <Repositories status={data} />
           </div>
         </>
       )}

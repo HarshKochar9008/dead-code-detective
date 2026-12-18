@@ -1,5 +1,6 @@
 import { type ActivityEvent, type Command, type Shift, count, duration } from "@dcd/contracts";
 import { type Store, createEventLog } from "@dcd/store";
+import { type RepoConfig, heldOf } from "@dcd/integrations";
 import { type JsonObject, type OmegaWorkflow, createOmega } from "@future-agi/omega-core";
 import { z } from "zod";
 import { type CrewConfig, MAX_SHIFT_HOURS, readConfig } from "./config.ts";
@@ -200,6 +201,8 @@ class Crew {
     const active = this.#store.activeShift();
     const now = this.#now();
     if (active && !isOver(active, now)) return "a shift is already running";
+    const refusal = this.#refusedRepos(data.repos);
+    if (refusal !== undefined) return refusal;
     if (active) this.#store.endShift(active.id, new Date(now).toISOString());
 
     const startedAt = new Date(now).toISOString();
@@ -214,6 +217,22 @@ class Crew {
     this.#nextHeads = 0;
     this.#nextWatch = 0;
     return undefined;
+  }
+
+  /** Why the crew cannot work on the chosen repositories: unlisted ones would only fail all through the shift. */
+  #refusedRepos(chosen: readonly string[]): string | undefined {
+    let listed: readonly RepoConfig[];
+    try {
+      const reloaded = this.#deps.reloadRepos?.();
+      if (reloaded === undefined) return undefined;
+      listed = reloaded;
+    } catch (error) {
+      return messageOf(error);
+    }
+    const unknown = chosen.filter((repo) => !listed.some((each) => each.repo === repo));
+    if (unknown.length > 0) return `${unknown.join(", ")} ${unknown.length === 1 ? "is" : "are"} not listed in repos.json`;
+    const held = heldOf(listed, chosen);
+    return held.length > 0 ? held.join(". ") : undefined;
   }
 
   #stopShift(): string | undefined {

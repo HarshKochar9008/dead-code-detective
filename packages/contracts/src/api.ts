@@ -100,6 +100,8 @@ export const RepoStatus = z.strictObject({
   /** Null for the repository's default branch. */
   branch: z.string().nullable(),
   sonarProject: z.string().nullable(),
+  /** Why the crew may not work on it for now, as repos.json says. */
+  hold: z.string().nullable().default(null),
   head: z.strictObject({ commit: Commit, checkedAt: Timestamp }).nullable(),
   survey: SurveyRow.nullable(),
   openPrs: Count,

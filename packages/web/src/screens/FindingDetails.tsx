@@ -71,12 +71,15 @@ function DecisionPanel({ detail, onDecided }: Readonly<{ detail: FindingDetail; 
   );
 }
 
-function Refs({ refs, none }: Readonly<{ refs: Ref[]; none: string }>) {
-  if (refs.length === 0) return <>{none}</>;
+/** How many references show before the rest fold away. */
+const SHOWN_REFS = 5;
+const isInstalled = ({ path }: Ref) => path.split("/").includes("node_modules");
+
+function RefList({ refs }: Readonly<{ refs: Ref[] }>) {
   return (
-    <ul>
+    <ul className="space-y-1">
       {refs.map((ref) => (
-        <li key={`${ref.path}:${ref.line}:${ref.text}`}>
+        <li key={`${ref.path}:${ref.line}:${ref.text}`} className="min-w-0 [overflow-wrap:anywhere]">
           <Code>
             {ref.path}:{ref.line}
           </Code>{" "}
@@ -84,6 +87,37 @@ function Refs({ refs, none }: Readonly<{ refs: Ref[]; none: string }>) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function Folded({ summary, children }: Readonly<{ summary: string; children: ReactNode }>) {
+  return (
+    <details className="mt-2">
+      <summary className="caption cursor-pointer text-sm transition hover:text-ink">{summary}</summary>
+      <div className="mt-2">{children}</div>
+    </details>
+  );
+}
+
+/** The repository's own files first. Matches inside installed packages say little about its code, so they fold away. */
+function Refs({ refs, none }: Readonly<{ refs: Ref[]; none: string }>) {
+  if (refs.length === 0) return <>{none}</>;
+  const own = refs.filter((ref) => !isInstalled(ref));
+  const installed = refs.filter(isInstalled);
+  return (
+    <>
+      {own.length === 0 ? <p className="caption text-sm">None in the repository's own files</p> : <RefList refs={own.slice(0, SHOWN_REFS)} />}
+      {own.length > SHOWN_REFS && (
+        <Folded summary={`Show ${own.length - SHOWN_REFS} more in its own files`}>
+          <RefList refs={own.slice(SHOWN_REFS)} />
+        </Folded>
+      )}
+      {installed.length > 0 && (
+        <Folded summary={`${installed.length} ${installed.length === 1 ? "match" : "matches"} inside installed packages (node_modules)`}>
+          <RefList refs={installed} />
+        </Folded>
+      )}
+    </>
   );
 }
 

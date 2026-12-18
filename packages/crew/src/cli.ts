@@ -153,7 +153,9 @@ function beginShift(store: Store, { repos }: Setup, { start, hours }: Args): voi
   } else if (isStartWaiting(store)) {
     console.log(ASKED_FOR);
   } else if (start) {
-    store.enqueueCommand("start", { repos: repos.map(({ repo }) => repo), ...(hours !== undefined && { hours }) });
+    const open = repos.filter(({ hold }) => hold === undefined).map(({ repo }) => repo);
+    if (open.length === 0) throw new Error("Every repository in repos.json is on hold, so no shift can begin");
+    store.enqueueCommand("start", { repos: open, ...(hours !== undefined && { hours }) });
   } else {
     console.log(WAITING);
   }
@@ -168,7 +170,7 @@ async function runReal(root: string, env: NodeJS.ProcessEnv, args: Args): Promis
   const dataDir = join(root, "data");
   await runIn({ dataDir, runsDir: join(root, "runs"), config: setup.config }, (store) => {
     beginShift(store, setup, args);
-    return realDeps({ setup, store, dataDir });
+    return realDeps({ setup, store, dataDir, reposFile: join(root, "repos.json") });
   });
 }
 

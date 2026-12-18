@@ -85,11 +85,12 @@ export function statusView({ store, config, fakes = false }: ApiOptions, now: Da
   };
 }
 
-export function repoView(store: Store, { repo, branch, sonarProject }: RepoConfig): RepoStatus {
+export function repoView(store: Store, { repo, branch, sonarProject, hold }: RepoConfig): RepoStatus {
   return {
     repo,
     branch: branch ?? null,
     sonarProject: sonarProject ?? null,
+    hold: hold ?? null,
     head: store.head(repo) ?? null,
     survey: store.latestSurvey(repo) ?? null,
     openPrs: store.prs({ repo, state: "open" }).length,

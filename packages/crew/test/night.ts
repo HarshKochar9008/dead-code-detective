@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { type ActivityEvent, type Candidate, findingKey } from "@dcd/contracts";
 import type { FakeWorld } from "@dcd/integrations";
 import { type Store, openStore } from "@dcd/store";
-import { type CrewConfig, extendDeps, fakeDeps, readConfig, runCrew } from "../src/index.ts";
+import { type CrewConfig, type Deps, extendDeps, fakeDeps, readConfig, runCrew } from "../src/index.ts";
 import { commit, later, repo } from "./workflow-helpers.ts";
 
 /** The waits that steps do themselves; every other wait is the crew with nothing to do. */
@@ -57,6 +57,8 @@ export interface NightOptions {
   onStep?: (step: string) => unknown;
   /** Called while the crew asks for the newest commit of a repository. */
   onHead?: () => unknown;
+  /** Stands for repos.json, read again before each shift. */
+  reloadRepos?: Deps["reloadRepos"];
 }
 
 /** A crew with fakes, whose clock moves only when somebody waits. */
@@ -81,7 +83,7 @@ export class Night {
    * Runs the crew. Each time it has nothing to do and has waited, the next action happens; after the last one the
    * process is told to stop, as by SIGTERM.
    */
-  async run(actions: (() => unknown)[] = [], { config, label, onStep, onHead }: NightOptions = {}): Promise<void> {
+  async run(actions: (() => unknown)[] = [], { config, label, onStep, onHead, reloadRepos }: NightOptions = {}): Promise<void> {
     const left = [...actions];
     const stop = new AbortController();
     this.terminate = () => stop.abort();
@@ -101,6 +103,7 @@ export class Night {
         await onHead?.();
         return this.fakes.headOfMain(name);
       },
+      ...(reloadRepos && { reloadRepos }),
     });
     await runCrew({
       dataDir: this.dataDir,

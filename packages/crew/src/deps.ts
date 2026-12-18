@@ -1,4 +1,4 @@
-import type { Integrations, WithFiles } from "@dcd/integrations";
+import type { Integrations, RepoConfig, WithFiles } from "@dcd/integrations";
 import type { UseKind } from "@dcd/store";
 import type { JsonObject, ModelProvider, OmegaAgent } from "@future-agi/omega-core";
 
@@ -31,6 +31,12 @@ export interface Deps extends Integrations {
   onUse?(kind: UseKind): void;
   /** Whether the crew has been told to stop, so a step should not go on waiting. */
   isStopping?(): boolean;
+  /**
+   * Reads repos.json again before a shift begins, so that a repository listed after the crew started can be chosen.
+   * Adds new entries and updates the others; none is removed, as work may still refer to it. Gives the list.
+   * Without it, as with fakes, any repository may be chosen.
+   */
+  reloadRepos?(): readonly RepoConfig[];
 }
 
 /** The same dependencies with some of them replaced. The others still run as methods of the original object. */

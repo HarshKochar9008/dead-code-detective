@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 import { DecisionRequest, EventsQuery, FindingQuery, FindingsQuery, StartRequest, StopRequest, StreamQuery } from "@dcd/contracts";
 import { buildReport, decideUnit, decisionText } from "@dcd/crew";
-import type { RepoConfig } from "@dcd/integrations";
+import { type RepoConfig, heldOf } from "@dcd/integrations";
 import type { FastifyInstance } from "fastify";
 import { eventStream } from "./event-stream.ts";
 import { HttpError, readInput } from "./http-error.ts";
@@ -24,11 +24,14 @@ function listedRepos({ repos }: ApiOptions): RepoConfig[] {
 function askForShift(options: ApiOptions, body: unknown, now: Date): string {
   const { store, fakes = false } = options;
   const { repos, hours } = readInput(StartRequest, body);
-  const listed = new Set(listedRepos(options).map(({ repo }) => repo));
+  const configs = listedRepos(options);
+  const listed = new Set(configs.map(({ repo }) => repo));
   const unlisted = repos.filter((repo) => !listed.has(repo));
   if (unlisted.length > 0) {
     throw new HttpError(400, `${unlisted.join(", ")} ${unlisted.length === 1 ? "is" : "are"} not listed in repos.json`);
   }
+  const held = heldOf(configs, repos);
+  if (held.length > 0) throw new HttpError(400, held.join(". "));
   store.transaction(() => {
     const active = store.activeShift();
     // The crew ends a shift whose time is over before it begins the next one.

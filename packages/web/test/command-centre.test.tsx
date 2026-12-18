@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { REPO, event, fakeApi, held, openAt, shift, status } from "./helpers.tsx";
 
-const repos = { items: [{ repo: REPO, branch: null, sonarProject: null, head: null, survey: null, openPrs: 0 }] };
+const repos = { items: [{ repo: REPO, branch: null, sonarProject: null, hold: null, head: null, survey: null, openPrs: 0 }] };
 const noFindings = { items: [], total: 0, limit: 50, offset: 0 };
 const noEvents = { items: [], next: 0, last: 0 };
 const base = { "GET /api/repos": repos, "GET /api/findings": noFindings, "GET /api/events": noEvents };
@@ -184,6 +184,9 @@ describe("the Command Centre", () => {
     openAt("/");
     const user = userEvent.setup();
 
+    // Nothing waits for a decision, so the findings show first.
+    expect(await screen.findByRole("heading", { name: /^Investigation results/ })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Decisions" }));
     expect(await screen.findByRole("heading", { name: /^Pending decisions/ })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "All findings" }));
     expect(await screen.findByRole("heading", { name: /^Investigation results/ })).toBeTruthy();
@@ -191,9 +194,9 @@ describe("the Command Centre", () => {
     expect(await screen.findByText("PR #7")).toBeTruthy();
     expect(screen.getByText("Kept")).toBeTruthy();
     expect(screen.getByText("No PR")).toBeTruthy();
-    expect(screen.getByText("And 1 more.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show 1 more" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Details oldHelper" }).getAttribute("href")).toBe("/findings/owner%2Fharbour-ui/0123456789ab");
-    expect(calls.map(({ path }) => path)).toContain("/api/findings?limit=6");
+    expect(calls.map(({ path }) => path)).toContain("/api/findings?limit=12");
   });
 
   it("says so when the API cannot be reached", async () => {

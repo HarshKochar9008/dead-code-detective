@@ -1,4 +1,5 @@
 import {
+  type RepoConfig,
   Worktrees,
   createAnalysis,
   createChecks,
@@ -6,6 +7,7 @@ import {
   createFiles,
   createGitHub,
   createSonar,
+  readRepos,
 } from "@dcd/integrations";
 import type { Store } from "@dcd/store";
 import type { ModelProvider } from "@future-agi/omega-core";
@@ -23,6 +25,8 @@ export interface RealDepsOptions {
   /** Instead of the model in the setup. */
   model?: ModelProvider;
   addresses?: Addresses;
+  /** repos.json, read again before each shift. Without it the list stays as the setup read it. */
+  reposFile?: string;
 }
 
 /** Everything a crew needs, all of it real. Nothing is made, asked or run before one of the functions is called. */
@@ -46,5 +50,18 @@ export function realDeps(options: RealDepsOptions): Deps {
     now: () => new Date(),
     delay: realDelay,
     save: store,
+    reloadRepos: () => {
+      if (options.reposFile !== undefined) refresh(repos, readRepos(options.reposFile));
+      return repos;
+    },
   };
+}
+
+/** Changes the list in place, because every integration holds this one array. */
+function refresh(repos: RepoConfig[], fresh: readonly RepoConfig[]): void {
+  for (const entry of fresh) {
+    const at = repos.findIndex(({ repo }) => repo === entry.repo);
+    if (at === -1) repos.push(entry);
+    else repos[at] = entry;
+  }
 }

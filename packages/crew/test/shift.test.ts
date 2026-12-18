@@ -141,6 +141,34 @@ describe("commands", () => {
     ]);
   });
 
+  it("reads repos.json again before a shift, and refuses repositories that it does not list or that are on hold", async () => {
+    night = new Night();
+    const listed = [{ repo }, { repo: other, hold: "it is too large" }];
+    const reloadRepos = vi.fn(() => listed);
+    night.start(other);
+    night.start("owner/unlisted");
+    night.start();
+    await night.run([], { reloadRepos });
+    expect(reloadRepos).toHaveBeenCalledTimes(3);
+    expect(night.store.shifts().map(({ repos }) => repos)).toEqual([[repo]]);
+    expect(night.events("command.refused").map(({ message }) => message)).toEqual([
+      expect.stringContaining("owner/b is on hold: it is too large"),
+      expect.stringContaining("owner/unlisted is not listed in repos.json"),
+    ]);
+  });
+
+  it("says why when repos.json cannot be read before a shift", async () => {
+    night = new Night();
+    night.start();
+    await night.run([], {
+      reloadRepos: () => {
+        throw new Error("repos.json is not valid");
+      },
+    });
+    expect(night.store.shifts()).toEqual([]);
+    expect(night.events("command.refused").map(({ message }) => message)).toEqual([expect.stringContaining("repos.json is not valid")]);
+  });
+
   it.each([0.5, 24])("starts a shift of %s hours when the command says so, whatever the setting", async (hours) => {
     night = new Night();
     night.store.enqueueCommand("start", { repos: [repo], hours });
