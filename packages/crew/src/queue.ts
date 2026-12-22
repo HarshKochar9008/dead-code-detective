@@ -6,6 +6,7 @@ import type { Jobs, UnfinishedJob } from "./jobs.ts";
 import type { Limits } from "./limits.ts";
 import { JOB_FAILED, STEP_PARKED, STEP_STARTED } from "./step-log.ts";
 import { type Work, candidateOf, shortCommit, toWork } from "./work.ts";
+import { newFinding } from "./workflows/survey.ts";
 import { threadId } from "./workflows/steps.ts";
 
 const BLOCKED_WAIT_MS = 30 * 60_000;
@@ -87,18 +88,23 @@ export class Queue {
   /** Records that the job could not be run. It is not tried again. */
   fail({ kind, threadId: thread, repo, key = "", subject }: Work, reason: string): void {
     const updatedAt = this.#journal.now();
-    this.#journal.write({
-      id: failedId(thread),
-      kind: JOB_FAILED,
-      message: `The ${kind} job for ${subject} failed and is left out: ${reason}`,
-      repo,
-      threadId: thread,
-      ...(key && { ref: key }),
+    // All or nothing: the event alone would stop the job being run again and leave its unit "working" for good.
+    // The event goes last, because its line reaches the log files and the terminal before the commit: nothing may
+    // throw after it. A line of a process killed before the commit is taken out of the files when the crew starts.
+    this.#store.transaction(() => {
+      const unit = this.#store.unit(key);
+      if (unit) this.#store.upsertUnit({ ...unit, state: "done", outcome: "error", reason, updatedAt });
+      const finding = kind === "investigate" ? this.#store.finding(repo, key) : undefined;
+      if (finding) this.#store.upsertFinding({ ...finding, reasons: [`error: ${reason}`], updatedAt });
+      this.#journal.write({
+        id: failedId(thread),
+        kind: JOB_FAILED,
+        message: `The ${kind} job for ${subject} failed and is left out: ${reason}`,
+        repo,
+        threadId: thread,
+        ...(key && { ref: key }),
+      });
     });
-    const unit = this.#store.unit(key);
-    if (unit) this.#store.upsertUnit({ ...unit, state: "done", outcome: "error", reason, updatedAt });
-    const finding = kind === "investigate" ? this.#store.finding(repo, key) : undefined;
-    if (finding) this.#store.upsertFinding({ ...finding, reasons: [`error: ${reason}`], updatedAt });
   }
 
   #known({ workflowId, input, state, nextStep }: UnfinishedJob): Work[] {
@@ -165,6 +171,7 @@ export class Queue {
   }
 
   #onSurveyed(survey: SurveyRow, threads: ReadonlySet<string>): Work | undefined {
+    this.#release(survey);
     const reported = this.#reported(survey);
     this.#dropQueued(survey, threads);
     if (!survey.reportOnly) this.#makeUnits(survey, reported);
@@ -172,7 +179,16 @@ export class Queue {
   }
 
   /** The findings of this survey, without those that are suppressed or that a unit of an older commit deals with. */
-  #reported({ repo, commit, finishedAt }: SurveyRow): FindingRow[] {
+  #reported(survey: SurveyRow): FindingRow[] {
+    const { repo, commit } = survey;
+    const covered = new Set(this.#pendingOlder(survey).flatMap(({ findingKeys }) => findingKeys));
+    return this.#store.findings({ repo }).filter((row) => {
+      return row.commit === commit && !covered.has(row.key) && !this.#store.isSuppressed(repo, row.key, row.codeHash);
+    });
+  }
+
+  /** The units of older commits whose code may still be in this commit and that are not finished with. */
+  #pendingOlder({ repo, commit, finishedAt }: SurveyRow): UnitRow[] {
     const prs = this.#store.prs({ repo });
     const isPending = (unit: UnitRow) => {
       if (unit.state !== "done") return true;
@@ -181,11 +197,22 @@ export class Queue {
         return key === unit.key && (state === "open" || (state === "merged" && Date.parse(updatedAt) >= Date.parse(finishedAt)));
       });
     };
-    const older = this.#store.units({ repo }).filter((unit) => unit.commit !== commit && isPending(unit));
-    const covered = new Set(older.flatMap(({ findingKeys }) => findingKeys));
-    return this.#store.findings({ repo }).filter((row) => {
-      return row.commit === commit && !covered.has(row.key) && !this.#store.isSuppressed(repo, row.key, row.codeHash);
-    });
+    return this.#store.units({ repo }).filter((unit) => unit.commit !== commit && isPending(unit));
+  }
+
+  /** Gives the findings the survey held for a person's decision to this commit, once that change is finished with. */
+  #release(survey: SurveyRow): void {
+    const { repo, commit, held = [] } = survey;
+    if (held.length === 0) return;
+    const pending = new Set(this.#pendingOlder(survey).map(({ key }) => key));
+    const updatedAt = this.#journal.now();
+    for (const found of held) {
+      const row = this.#store.finding(repo, found.candidate.key);
+      if (!row || row.commit === commit || pending.has(row.unitKey ?? "")) continue;
+      // Rejected, or its pull request closed: it stays as the person saw it, as the survey leaves a suppressed one out.
+      if (this.#store.isSuppressed(repo, found.candidate.key, found.codeHash)) continue;
+      this.#store.upsertFinding(newFinding(repo, commit, found, updatedAt));
+    }
   }
 
   /** Drops the units of older commits that were never begun. */

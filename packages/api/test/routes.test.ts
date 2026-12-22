@@ -128,12 +128,13 @@ describe("GET /api/findings", () => {
     bench.records.finding("used", { status: "kept", confidence: null, repo: other });
     const all = await bench.get("/api/findings", FindingPage);
     expect(all).toMatchObject({ total: 2, limit: 50, offset: 0 });
-    expect(all.items[0]).toMatchObject({
+    const bySymbol = (name: string) => all.items.find(({ symbol }) => symbol === name);
+    expect(bySymbol("medium1")).toMatchObject({
       symbol: "medium1",
       unitKey: unit.key,
       unit: { state: "parked-approval", outcome: null, decision: null, needsDecision: true, pr: { number: 3 } },
     });
-    expect(all.items[1]).toMatchObject({ symbol: "used", unit: null });
+    expect(bySymbol("used")).toMatchObject({ unit: null });
 
     for (const query of ["confidence=medium", "status=dead", `repo=${repo}`, "type=unused-export&confidence=medium"]) {
       const { items } = await bench.get(`/api/findings?${query}`, FindingPage);
@@ -155,11 +156,15 @@ describe("GET /api/findings", () => {
     expect((await bench.get("/api/findings?needsDecision=false", ApiError, 400)).error).toContain("needsDecision");
   });
 
-  it("gives the list in pages", async () => {
-    for (const symbol of ["a", "b", "c"]) bench.records.finding(symbol);
-    const { items, total } = await bench.get("/api/findings?limit=2&offset=1", FindingPage);
-    expect(items.map(({ symbol }) => symbol)).toEqual(["b", "c"]);
-    expect(total).toBe(3);
+  it("gives the list in pages, the newest first", async () => {
+    bench.records.finding("a", { updatedAt: at("19:00") });
+    bench.records.finding("b", { updatedAt: at("21:00") });
+    bench.records.finding("c", { updatedAt: at("20:00") });
+    bench.records.finding("d", { updatedAt: at("20:00") });
+    const { items, total } = await bench.get("/api/findings?limit=3&offset=1", FindingPage);
+    // The same time: the one stored later first.
+    expect(items.map(({ symbol }) => symbol)).toEqual(["d", "c", "a"]);
+    expect(total).toBe(4);
   });
 
   it.each(["type=rubbish", "confidence=certain", "limit=0", "limit=201", "offset=-1", "colour=red"])(

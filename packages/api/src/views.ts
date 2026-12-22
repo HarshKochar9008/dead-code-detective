@@ -115,7 +115,10 @@ function unitSummary(store: Store, unit: UnitRow, pr: PrRow | undefined): Findin
 export function findingsView(store: Store, query: FindingsQuery): FindingPage {
   const { limit, offset, needsDecision: onlyUndecided, ...filter } = query;
   const undecidedKeys = new Set(undecidedUnits(store).map(({ key }) => key));
-  const rows = store.findings(filter).filter(({ unitKey = "" }) => onlyUndecided === undefined || undecidedKeys.has(unitKey));
+  // Paged here, not in SQL, because whether a unit waits for a decision is worked out from several tables.
+  const rows = store
+    .findings({ ...filter, newestFirst: true })
+    .filter(({ unitKey = "" }) => onlyUndecided === undefined || undecidedKeys.has(unitKey));
   const prs = prsByUnit(store);
   const items = rows.slice(offset, offset + limit).map((row): FindingSummary => {
     const unit = store.unit(row.unitKey ?? "");

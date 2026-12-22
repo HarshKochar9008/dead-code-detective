@@ -207,6 +207,13 @@ describe("waiting commands", () => {
 });
 
 describe("findings", () => {
+  it("gives the newest first when asked, the one stored later first at the same time", () => {
+    const times = { a: "2026-12-17T19:00:00.000Z", b: "2026-12-17T21:00:00.000Z", c: "2026-12-17T20:00:00.000Z", d: "2026-12-17T20:00:00.000Z" };
+    for (const [symbol, updatedAt] of Object.entries(times)) store.upsertFinding(finding(symbol, { updatedAt }));
+    expect(store.findings({ newestFirst: true }).map(({ symbol }) => symbol)).toEqual(["b", "d", "c", "a"]);
+    expect(store.findings().map(({ symbol }) => symbol)).toEqual(["a", "b", "c", "d"]);
+  });
+
   it("finds a key in every repository that has it", () => {
     for (const repo of ["owner/a", "owner/b"]) store.upsertFinding(finding("foo", { repo }));
     store.upsertFinding(finding("bar"));

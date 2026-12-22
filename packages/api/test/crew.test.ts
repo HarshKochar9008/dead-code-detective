@@ -38,7 +38,8 @@ it("the crew begins, goes on with and stops what people ask for through the API"
   expect(await post("/api/shift/start", { repos: [repo], hours: 2 })).toBe(202);
 
   const decideAll = async () => {
-    const { items } = FindingPage.parse(await get("/api/findings"));
+    const page = FindingPage.parse(await get("/api/findings"));
+    const items = page.items.toSorted((a, b) => b.symbol.localeCompare(a.symbol)); // By name: medium1, then low1.
     expect(items.map(({ symbol, unit }) => [symbol, unit?.needsDecision])).toEqual([
       ["medium1", true],
       ["low1", true],

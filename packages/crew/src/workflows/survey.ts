@@ -1,4 +1,4 @@
-import { Candidate, CheckResult, Commit } from "@dcd/contracts";
+import { Candidate, CheckResult, Commit, type FindingRow } from "@dcd/contracts";
 import type { OmegaWorkflow } from "@future-agi/omega-core";
 import { z } from "zod";
 import type { Deps } from "../deps.ts";
@@ -29,17 +29,11 @@ function record(d: Deps, { input: { repo, commit }, state, ending }: Context) {
     ({ candidate, codeHash }) => !d.save.isSuppressed(repo, candidate.key, codeHash),
   );
   const finishedAt = d.now().toISOString();
-  for (const { candidate, codeHash } of reported) {
-    d.save.upsertFinding({
-      ...candidate,
-      repo,
-      commit,
-      codeHash,
-      status: "candidate",
-      confidence: null,
-      reasons: [],
-      updatedAt: finishedAt,
-    });
+  // A person is deciding on a change of an older commit with this finding's evidence: keep it until they have.
+  // The queue writes the held ones as below once that change is done.
+  const held = reported.filter(({ candidate }) => awaitsPerson(d, repo, candidate.key));
+  for (const found of reported) {
+    if (!held.includes(found)) d.save.upsertFinding(newFinding(repo, commit, found, finishedAt));
   }
   d.save.upsertSurvey({
     repo,
@@ -48,6 +42,7 @@ function record(d: Deps, { input: { repo, commit }, state, ending }: Context) {
     reportOnly: baseline.some(({ status }) => status === "fail"),
     hasTests: baseline.some(({ name, status }) => name === "tests" && status === "pass"),
     candidates: reported.length,
+    ...(held.length > 0 && { held }),
     finishedAt,
   });
   return { outcome: "surveyed" };
@@ -68,4 +63,19 @@ export function surveyWorkflow(d: Deps): OmegaWorkflow {
     ],
     record: (context) => record(d, context),
   });
+}
+
+/** A finding of this commit that is not investigated yet. */
+export function newFinding(
+  repo: string,
+  commit: string,
+  { candidate, codeHash }: { candidate: Candidate; codeHash: string },
+  updatedAt: string,
+): FindingRow {
+  return { ...candidate, repo, commit, codeHash, status: "candidate", confidence: null, reasons: [], updatedAt };
+}
+
+function awaitsPerson(d: Deps, repo: string, key: string): boolean {
+  const unitKey = d.save.finding(repo, key)?.unitKey;
+  return unitKey !== undefined && d.save.unit(unitKey)?.state === "parked-approval";
 }

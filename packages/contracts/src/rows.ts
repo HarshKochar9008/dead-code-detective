@@ -38,6 +38,11 @@ export const SurveyRow = z.strictObject({
   reportOnly: z.boolean(),
   hasTests: z.boolean(),
   candidates: z.int().nonnegative(),
+  /**
+   * Candidates whose finding was left as it was, because a person was deciding on its change of an older commit.
+   * Each is what the survey found at this commit, for when that change is done.
+   */
+  held: z.array(z.strictObject({ candidate: Candidate, codeHash: z.string() })).exactOptional(),
   finishedAt: Timestamp,
 });
 export type SurveyRow = z.infer<typeof SurveyRow>;

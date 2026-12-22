@@ -612,6 +612,47 @@ describe("the next shift", () => {
     expect(night.events("commit.new")).toHaveLength(1);
   });
 
+  it("keeps the evidence of a change that waits for a person when main moves, and looks again once it is done", async () => {
+    night = new Night(worldOf("medium1"));
+    night.start();
+    await night.run();
+    const [waiting] = night.store.units({ state: "parked-approval" });
+    const before = night.store.finding(repo, waiting?.findingKeys[0] ?? "");
+    expect(before).toMatchObject({ commit, status: "dead", unitKey: waiting?.key });
+
+    night.store.enqueueCommand("stop", {});
+    night.fakes.moveMain(later);
+    night.start();
+    await night.run(times(2));
+    // What the person decides on is still there, and the code is not looked at again while they decide.
+    expect(night.store.finding(repo, before?.key ?? "")).toEqual(before);
+    expect(night.fakes.calls("references").filter(({ args }) => args[1] === later)).toEqual([]);
+
+    night.fakes.fail("patch", { kind: "refused", message: "the code is still used" });
+    await night.run([() => night.decide("approved"), ...times(3)]);
+    expect(night.store.unit(waiting?.key ?? "")).toMatchObject({ state: "done", outcome: "patch-refused" });
+    // Investigated again on the new commit, as a finding of that commit, with no change yet.
+    const after = night.store.finding(repo, before?.key ?? "");
+    expect(after).toMatchObject({ commit: later, status: "dead" });
+    expect(after?.unitKey).not.toBe(waiting?.key);
+  });
+
+  it("leaves what a person rejected as they saw it when main moved while they decided", async () => {
+    night = new Night(worldOf("medium1"));
+    night.start();
+    await night.run();
+    const [waiting] = night.store.units({ state: "parked-approval" });
+    night.store.enqueueCommand("stop", {});
+    night.fakes.moveMain(later);
+    night.start();
+    await night.run(times(2));
+    const before = night.store.finding(repo, waiting?.findingKeys[0] ?? "");
+
+    await night.run([() => night.decide("rejected"), ...times(3)]);
+    expect(night.store.unit(waiting?.key ?? "")).toMatchObject({ state: "done", outcome: "rejected" });
+    expect(night.store.finding(repo, before?.key ?? "")).toEqual(before);
+  });
+
   it("drops a unit that was never begun when main moves, and makes a new one on the new commit", async () => {
     // Both units are made at once, and the only Tirion run goes to the first.
     const candidates = ["high1", "medium1"].map((symbol) => suspect(symbol, "src/a.ts"));

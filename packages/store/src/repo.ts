@@ -26,6 +26,8 @@ export interface FindingFilter {
   type?: FindingType;
   confidence?: Confidence;
   status?: FindingRow["status"];
+  /** The most recently changed first, and of those changed at once the one stored later. Otherwise in stored order. */
+  newestFirst?: boolean;
 }
 
 export interface StateFilter<State> {
@@ -156,7 +158,7 @@ export class Store {
     return this.#read(FindingRow, "SELECT data FROM findings WHERE repo = :repo AND key = :key", { repo, key })[0];
   }
 
-  findings({ repo, key, type, confidence, status }: FindingFilter = {}): FindingRow[] {
+  findings({ repo, key, type, confidence, status, newestFirst = false }: FindingFilter = {}): FindingRow[] {
     return this.#read(
       FindingRow,
       `SELECT data FROM findings
@@ -165,7 +167,7 @@ export class Store {
          AND (:type IS NULL OR json_extract(data, '$.type') = :type)
          AND (:confidence IS NULL OR json_extract(data, '$.confidence') = :confidence)
          AND (:status IS NULL OR json_extract(data, '$.status') = :status)
-       ORDER BY rowid`,
+       ORDER BY ${newestFirst ? "json_extract(data, '$.updatedAt') DESC, rowid DESC" : "rowid"}`,
       {
         repo: repo ?? null,
         key: key ?? null,

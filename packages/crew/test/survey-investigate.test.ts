@@ -1,3 +1,4 @@
+import type { FindingRow } from "@dcd/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { investigateWorkflow, surveyWorkflow } from "../src/index.ts";
 import {
@@ -42,6 +43,23 @@ describe("survey", () => {
     });
     expect(crew.store.findings().map(({ symbol }) => symbol)).toEqual(["bar"]);
     expect(crew.store.survey(repo, commit)?.candidates).toBe(1);
+  });
+
+  it("keeps what was found for a change of an older commit while it waits for a person", async () => {
+    const [waiting, blocked] = [candidate("foo"), candidate("bar")];
+    const [waitingUnit, blockedUnit] = ["c".repeat(12), "d".repeat(12)];
+    const older: Partial<FindingRow> = { commit: later, status: "dead", confidence: "medium", reasons: ["no references"] };
+    await runSurvey({ world: { candidates: [waiting, blocked], codeHashes: { [commit]: "hash1" } } }, () => {
+      const unit = { repo, commit: later, path: "src/a.ts", confidence: "medium", updatedAt: time } as const;
+      crew.store.upsertUnit({ ...unit, key: waitingUnit, findingKeys: [waiting.key], state: "parked-approval" });
+      crew.store.upsertUnit({ ...unit, key: blockedUnit, findingKeys: [blocked.key], state: "parked-blocked" });
+      crew.store.upsertFinding(finding(waiting, { ...older, unitKey: waitingUnit }));
+      crew.store.upsertFinding(finding(blocked, { ...older, unitKey: blockedUnit }));
+    });
+    expect(crew.store.finding(repo, waiting.key)).toEqual(finding(waiting, { ...older, unitKey: waitingUnit }));
+    expect(crew.store.finding(repo, blocked.key)).toEqual(finding(blocked));
+    // What this commit has for the held one, for when the person has decided.
+    expect(crew.store.survey(repo, commit)).toMatchObject({ candidates: 2, held: [{ candidate: waiting, codeHash: "hash1" }] });
   });
 
   it.each([
