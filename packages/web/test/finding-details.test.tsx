@@ -58,7 +58,7 @@ describe("Finding Details", () => {
       [DETAIL]: detail({ needsDecision: false, decision: { decision: "approved", decidedAt: "2026-12-17T03:00:00.000Z" } }),
     });
     openAt(PATH);
-    expect(await screen.findByText(/^approved on /)).toBeTruthy();
+    expect(await screen.findByText(/^Approved on /)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Approve removal" })).toBeNull();
   });
 

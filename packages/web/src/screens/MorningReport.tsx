@@ -2,7 +2,6 @@ import {
   CAUSE_WORDS,
   type Night,
   type OpenDecision,
-  PROBLEM_WORDS,
   type Report,
   type ReportedPr,
   budgetText,
@@ -19,73 +18,113 @@ import { type ReactNode, useCallback } from "react";
 import { api } from "../api.ts";
 import { useResource } from "../live.tsx";
 import { findingHref } from "../route.ts";
-import { ActionLink, Badge, Code, ConfidenceMark, Dot, Facts, FileTile, Honeycomb, Metric, PartsBar, PrLink, Loaded, Section, type Tone, clockOf, momentOf, percent } from "../ui.tsx";
+import {
+  ActionLink,
+  Badge,
+  Code,
+  ConfidenceMark,
+  Dot,
+  Facts,
+  Fold,
+  Link,
+  Loaded,
+  Meter,
+  Place,
+  PrLink,
+  Row,
+  Rows,
+  Section,
+  type Stage,
+  Stages,
+  type Tone,
+  clockOf,
+  momentOf,
+  plain,
+  sentence,
+  shortRepo,
+} from "../ui.tsx";
 
 /** Beyond this many, a list folds the rest away, so that one long list does not push the report down. */
-const FOLDED = 3;
+const FOLDED = 5;
 
 /** A list whose items beyond `shown` are folded away. */
-function List<Item>({ items, none, shown = Infinity, children }: Readonly<{ items: Item[]; none: string; shown?: number; children: (item: Item) => ReactNode }>) {
+function List<Item>({ items, none, shown = FOLDED, children }: Readonly<{ items: Item[]; none: string; shown?: number; children: (item: Item) => ReactNode }>) {
   if (items.length === 0) return <p className="caption">{none}</p>;
   const rest = items.slice(shown);
   return (
     <>
-      <ul>{items.slice(0, shown).map(children)}</ul>
+      <Rows>{items.slice(0, shown).map(children)}</Rows>
       {rest.length > 0 && (
-        <details className="mt-2">
-          <summary className="py-2 text-sm font-medium underline decoration-line-strong underline-offset-4">Show {rest.length} more</summary>
-          <ul>{rest.map(children)}</ul>
-        </details>
+        <Fold summary={`Show ${rest.length} more`} className="mt-2">
+          <Rows>{rest.map(children)}</Rows>
+        </Fold>
       )}
     </>
   );
 }
 
-function Place({ symbols, path, repo }: Readonly<{ symbols: string[]; path: string | null; repo: string }>) {
-  return (
-    <span className="flex min-w-0 items-center gap-4">
-      <FileTile path={path ?? ""} />
-      <span className="min-w-0">
-        {symbols.length > 0 && <span className="block truncate font-medium">{symbols.join(", ")}</span>}
-        <span className="caption block truncate">
-          {path ?? ""}
-          {path ? " · " : ""}
-          {repo}
-        </span>
-      </span>
-    </span>
-  );
-}
-
-/** Ends with a full stop, so that the next sentence does not run on from it. */
-function sentence(text: string): string {
-  return text === "" || /[.!?]$/.test(text) ? text : `${text}.`;
-}
-
-function patchText(patch: OpenDecision["patch"]): string {
-  if (!patch) return "No patch yet. The crew makes one after you approve.";
+function patchText(patch: NonNullable<OpenDecision["patch"]>): string {
   return `The patch removes ${count(patch.removed, "line")} and adds ${patch.added}. ${checksText(patch.checksOk)}`;
 }
 
-const ITEM = "py-3";
+/** Where the first decision is, for the "Start reviewing" links. */
+function firstReviewHref(decisions: OpenDecision[]): string | null {
+  const first = decisions.find(({ findingKeys }) => findingKeys.length > 0);
+  return first ? findingHref(first.repo, first.findingKeys[0] as string) : null;
+}
 
 function DecisionItem({ decision }: Readonly<{ decision: OpenDecision }>) {
   const first = decision.findingKeys[0];
+  const reasons = decision.reasons.map(plain).filter((reason) => reason !== "");
   return (
-    <li className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 ${ITEM}`}>
-      <Place {...decision} />
-      <span className="flex items-center gap-2">
-        <ConfidenceMark confidence={decision.confidence} compact />
-        {first && (
+    <Row
+      place={<Place {...decision} />}
+      marks={<ConfidenceMark confidence={decision.confidence} compact />}
+      action={
+        first && (
           <ActionLink href={findingHref(decision.repo, first)}>
             Review <span className="sr-only">{decision.symbols.join(", ")}</span>
           </ActionLink>
-        )}
-      </span>
-      <p className="caption col-span-2 pl-14">
-        {sentence(decision.reasons.join("; "))} {patchText(decision.patch)}
-      </p>
-    </li>
+        )
+      }
+    >
+      {decision.patch && <p className="caption">{patchText(decision.patch)}</p>}
+      {reasons.length > 0 && (
+        <Fold summary={`Why it was flagged (${count(reasons.length, "reason")})`} className="-my-1">
+          <ul className="mb-2 list-disc space-y-1 pl-5 text-muted [overflow-wrap:anywhere]">
+            {reasons.map((reason) => (
+              <li key={reason}>{sentence(reason)}</li>
+            ))}
+          </ul>
+        </Fold>
+      )}
+    </Row>
+  );
+}
+
+/** Decisions under the name of their repository, so that a long night reads as a few short lists. */
+function Decisions({ decisions }: Readonly<{ decisions: OpenDecision[] }>) {
+  if (decisions.length === 0) return <p className="caption">Nothing waits for your decision.</p>;
+  const repos = [...new Set(decisions.map(({ repo }) => repo))];
+  if (repos.length === 1) {
+    return <List items={decisions} none="">{(decision) => <DecisionItem key={decision.unitKey} decision={decision} />}</List>;
+  }
+  return (
+    <div className="space-y-6">
+      {repos.map((repo) => {
+        const mine = decisions.filter((decision) => decision.repo === repo);
+        return (
+          <div key={repo}>
+            <h3 className="mb-1 flex items-baseline gap-2" title={repo}>
+              {shortRepo(repo)} <span className="caption font-normal">{mine.length}</span>
+            </h3>
+            <List items={mine} none="">
+              {(decision) => <DecisionItem key={decision.unitKey} decision={decision} />}
+            </List>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -93,15 +132,15 @@ const GATE_TONES: Record<ReportedPr["gate"], Tone> = { passed: "success", failed
 
 function PrItem({ pr }: Readonly<{ pr: ReportedPr }>) {
   return (
-    <li className={`grid items-center gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto] ${ITEM}`}>
-      <Place symbols={pr.symbols} path={pr.path} repo={pr.repo} />
-      <span className="flex flex-wrap items-center gap-3 pl-14 text-sm sm:pl-0">
+    <Row
+      place={<Place symbols={pr.symbols} path={pr.path} repo={pr.repo} />}
+      marks={
         <Badge tone={isReady(pr) ? "success" : GATE_TONES[pr.gate]} dot>
           {prState(pr)}
         </Badge>
-        <PrLink number={pr.number} url={pr.url} />
-      </span>
-    </li>
+      }
+      action={<PrLink number={pr.number} url={pr.url} />}
+    />
   );
 }
 
@@ -146,8 +185,15 @@ function nextSteps(report: Report): Step[] {
   const { failures, decisions, counts, waiting } = report;
   const budget = budgetText(report);
   const steps: (Step | false)[] = [
-    failures.length > 0 && { tone: "critical", text: `Look at ${count(failures.length, "change")} that failed or were blocked, under Critical.` },
-    decisions.length > 0 && { tone: "warning", text: `Review ${count(decisions.length, "change")} waiting for your decision.` },
+    failures.length > 0 && { tone: "critical", text: `Read why ${count(failures.length, "change")} ${failures.length === 1 ? "was" : "were"} stopped, under Stopped for safety.` },
+    decisions.length > 0 && {
+      tone: "warning",
+      text: (() => {
+        const href = firstReviewHref(decisions);
+        const words = `Review ${count(decisions.length, "change")} waiting for your decision.`;
+        return href ? <Link href={href}>{words}</Link> : words;
+      })(),
+    },
     counts.readyPrs > 0 && { tone: "success", text: `${countAre(counts.readyPrs, "pull request")} ready for review on GitHub.` },
     ...waiting.fullRepos.map(
       (full): Step => ({
@@ -178,12 +224,12 @@ function nextSteps(report: Report): Step[] {
 function NextSteps({ report }: Readonly<{ report: Report }>) {
   const steps = nextSteps(report).map((step, place) => ({ ...step, place }));
   return (
-    <section aria-labelledby="next-steps" className="rounded-lg bg-soft p-6">
+    <section aria-labelledby="next-steps" className="panel p-5">
       <h2 id="next-steps">Next steps</h2>
       {steps.length === 0 ? (
         <p className="mt-3 text-sm">Nothing needs you. The crew goes on at the next shift.</p>
       ) : (
-        <ol className="mt-4 space-y-3 text-sm">
+        <ol className="mt-3 space-y-3 text-sm">
           {steps.map((step) => (
             <li key={step.place} className="flex gap-3">
               <span className="mt-1.5">
@@ -198,17 +244,30 @@ function NextSteps({ report }: Readonly<{ report: Report }>) {
   );
 }
 
+function headline({ counts, decisions, failures }: Report): string {
+  const parts = [
+    counts.readyPrs > 0 && `${countAre(counts.readyPrs, "pull request")} ready for review.`,
+    decisions.length > 0 && `${countAre(decisions.length, "change")} waiting for your decision.`,
+  ].filter((part): part is string => part !== false);
+  if (parts.length > 0) return parts.join(" ");
+  return failures.length > 0 ? "Nothing is ready yet, and some changes were stopped." : "All clear. Nothing needs you this morning.";
+}
+
+/** The night in one or two plain sentences. */
+function storyText(report: Report): string {
+  const { counts, repos } = report;
+  if (counts.found === 0) return foundText(report);
+  const checked = `The crew checked ${count(repos.length, "repository").replace(/ys$/, "ies")} and flagged ${counts.found} pieces of code that looked unused.`;
+  const verb = (n: number) => (n === 1 ? "is" : "are");
+  return `${checked} A closer look showed ${counts.kept} ${verb(counts.kept)} in use, and ${counts.dead} may really be unused.`;
+}
+
 function Summary({ report }: Readonly<{ report: Report }>) {
-  const { fake, shiftId, repos, decisions, night, counts } = report;
+  const { fake, repos, night } = report;
   const ended = night.endedAt !== null;
   return (
     <header>
-      <h1 className="max-w-4xl">
-        {fake && "FAKE: "}
-        {countAre(counts.readyPrs, "pull request")} ready for review. {countAre(decisions.length, "change")} waiting for your decision.
-      </h1>
-      <p className="caption mt-2">{foundText(report)}</p>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Badge tone={ended ? "success" : "info"} dot>
           {ended ? "Shift complete" : "Still under way"}
         </Badge>
@@ -217,109 +276,132 @@ function Summary({ report }: Readonly<{ report: Report }>) {
             {count(night.interruptions.length, "interruption")}
           </Badge>
         )}
-        {repos.map(({ repo }) => (
-          <Badge key={repo}>{repo}</Badge>
-        ))}
-        <span className="caption ml-1">
-          Shift {shiftId}, written at {momentOf(report.generatedAt)}.
-        </span>
+        <span className="ml-1 text-sm text-muted">Night of {momentOf(night.startedAt)}</span>
       </div>
+      <h1 className="mt-5 max-w-4xl">
+        {fake && "FAKE: "}
+        {headline(report)}
+      </h1>
+      <p className="mt-3 max-w-3xl text-muted">{storyText(report)}</p>
+      <p className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted">Repositories</span>
+        {repos.map(({ repo }) => (
+          <span key={repo} title={repo}>
+            <Badge>{shortRepo(repo)}</Badge>
+          </span>
+        ))}
+      </p>
     </header>
   );
 }
 
-function Overview({ report }: Readonly<{ report: Report }>) {
-  const { counts, night } = report;
+/** From what the crew flagged to what is left for a person, left to right: the same five stages as the Command Centre. */
+function Pipeline({ report }: Readonly<{ report: Report }>) {
+  const { counts, decisions, night } = report;
+  const href = firstReviewHref(decisions);
+  const stages: Stage[] = [
+    { label: "Flagged", value: counts.found, help: "Code that looked unused at first", tone: "neutral" },
+    { label: "In use", value: counts.kept, help: "Something uses it. Left alone.", tone: "success" },
+    { label: "May be unused", value: counts.dead, help: "Could be removed", tone: "warning" },
+    {
+      label: "Needs you",
+      value: decisions.length,
+      help: decisions.length > 0 ? "Grouped into changes. Approve or keep each." : "Nothing waits for you",
+      tone: "warning",
+      urgent: decisions.length > 0,
+      action: href && (
+        <Link href={href} className="inline-flex h-9 items-center gap-2 rounded-full bg-ink px-4 text-sm font-medium whitespace-nowrap text-on-ink no-underline transition hover:bg-accent-strong">
+          <span className="sm:hidden">Review</span>
+          <span className="hidden sm:inline">Start reviewing</span> <span aria-hidden="true">→</span>
+        </Link>
+      ),
+    },
+    { label: "PRs ready", value: counts.readyPrs, help: "Ready to merge on GitHub", tone: "success" },
+  ];
   const { tested, passed, failed } = night.patches;
+  const dropped = failed === 1 ? "was" : "were";
+  const worse = failed > 0 ? `, ${failed} made them worse and ${dropped} dropped.` : ".";
+  const note =
+    tested > 0 ? (
+      <span className="flex items-center gap-2 text-sm text-ink">
+        <Dot tone={failed > 0 ? "warning" : "success"} />
+        <span>
+          Counted for this night. Safety check: {passed} of {count(tested, "tested patch").replace(/patchs$/, "patches")} kept the project&rsquo;s checks as
+          good as before{worse}
+        </span>
+      </span>
+    ) : (
+      "Counted for this night."
+    );
   return (
-    <div className="mt-10 grid gap-x-16 gap-y-8 border-b border-line pb-10 lg:grid-cols-[auto_1fr] lg:items-end">
-      <div>
-        <p className="display text-[4.5rem] leading-[0.9] sm:text-[5.5rem]">{counts.readyPrs}</p>
-        <p className="caption mt-3 text-base">{counts.readyPrs === 1 ? "pull request" : "pull requests"} ready for review</p>
-      </div>
-      <div>
-        <p className="mb-4 text-[0.9375rem]">
-          <span className={`display text-2xl ${failed > 0 ? "text-warning-ink" : "text-success-ink"}`}>
-            {passed}/{tested}
-          </span>{" "}
-          <span className="text-muted">patches kept the checks as good as before</span>
-        </p>
-        <PartsBar
-          label="Patches tested"
-          parts={[
-            { value: passed, label: "as good as before", tone: "success" },
-            { value: failed, label: "worse", tone: "critical" },
-          ]}
-        />
-      </div>
+    <div className="mt-10">
+      <Stages label="What happened overnight" stages={stages} note={note} />
     </div>
   );
 }
 
-function share(part: number, whole: number): number | null {
-  return whole > 0 ? percent(part, whole) : null;
+function share(part: number, whole: number): number {
+  return whole > 0 ? Math.round((part / whole) * 100) : 0;
 }
 
-function AtAGlance({ report }: Readonly<{ report: Report }>) {
-  const { counts, night, pullRequests } = report;
+/** What the night spent of its budgets, and how much of its time was work. */
+function Budget({ report }: Readonly<{ report: Report }>) {
+  const { use, busyMs, runningMs } = report.night;
   return (
-    <Section title="The night at a glance">
-      <Honeycomb
-        label="Shares of the patches, the findings, the pull requests, the time and the budget"
-        cells={[
-          { label: "Checks held", value: share(night.patches.passed, night.patches.tested) },
-          { label: "Kept", value: share(counts.kept, counts.found) },
-          { label: "PRs ready", value: share(counts.readyPrs, pullRequests.length) },
-          { label: "Model calls left", value: share(night.use.model.cap - night.use.model.used, night.use.model.cap) },
-          { label: "Time busy", value: share(night.busyMs, night.runningMs) },
-          { label: "Potentially dead", value: share(counts.dead, counts.found) },
-        ]}
-      />
+    <Section title="Budget">
+      <div className="panel space-y-5 p-5">
+        <Meter label="Model calls" used={use.model.used} cap={use.model.cap} unit="calls" />
+        <Meter label="Tirion runs" used={use.tirion.used} cap={use.tirion.cap} unit="runs" />
+        <p className="text-sm">
+          <span className="font-medium">Time busy</span> <span className="text-muted">{share(busyMs, runningMs)}% of the running time</span>
+        </p>
+      </div>
     </Section>
-  );
-}
-
-function Figures({ report }: Readonly<{ report: Report }>) {
-  const { counts, decisions } = report;
-  const patched = decisions.filter(({ patch }) => patch !== null);
-  const removable = patched.reduce((sum, { patch }) => sum + (patch?.removed ?? 0), 0);
-  return (
-    <ul aria-label="Shift figures" className="grid grid-cols-2 gap-y-6 border-b border-line py-8 md:grid-cols-4 md:divide-x md:divide-line md:[&>li]:px-8 md:[&>li:first-child]:pl-0">
-      <li>
-        <Metric value={counts.dead} label="Potentially dead" hint={`${counts.found} found`} tone="warning" />
-      </li>
-      <li>
-        <Metric value={removable} label="Lines ready to remove" hint={`from ${count(patched.length, "change")}`} />
-      </li>
-      <li>
-        <Metric value={decisions.length} label="Pending reviews" hint="need your decision" tone={decisions.length > 0 ? "critical" : "neutral"} />
-      </li>
-      <li>
-        <Metric value={counts.kept} label="Kept" hint="safe to ignore" tone="success" />
-      </li>
-    </ul>
   );
 }
 
 type CriticalItem = { failure: Report["failures"][number] } | { pr: ReportedPr };
 
+/** A short name for why a change was stopped. The reason under it says the rest. */
+const STOPPED_WORDS: Record<Report["failures"][number]["problem"], { label: string; tone: Tone }> = {
+  "validation-failed": { label: "Checks got worse", tone: "critical" },
+  "audit-refused": { label: "The Auditor said no", tone: "warning" },
+  "patch-refused": { label: "Patch not accepted", tone: "warning" },
+  blocked: { label: "Blocked", tone: "warning" },
+  error: { label: "Something went wrong", tone: "critical" },
+  "report-only": { label: "Report only", tone: "neutral" },
+};
+
 function CriticalRow({ item }: Readonly<{ item: CriticalItem }>) {
   if ("failure" in item) {
     const { failure } = item;
+    const { label, tone } = STOPPED_WORDS[failure.problem];
     return (
-      <li className={ITEM}>
-        <Place {...failure} />
-        <p className="mt-1 pl-14 text-sm text-critical-ink">
-          {PROBLEM_WORDS[failure.problem]}. {failure.reason}
-        </p>
-      </li>
+      <Row
+        place={<Place {...failure} />}
+        action={
+          <Badge tone={tone} dot>
+            {label}
+          </Badge>
+        }
+      >
+        <p className="text-muted [overflow-wrap:anywhere]">{sentence(plain(failure.reason))}</p>
+      </Row>
     );
   }
   return (
-    <li className={ITEM}>
-      <Place symbols={item.pr.symbols} path={item.pr.path} repo={item.pr.repo} />
-      <p className="mt-1 pl-14 text-sm text-critical-ink">SonarQube failed on pull request #{item.pr.number}.</p>
-    </li>
+    <Row
+      place={<Place symbols={item.pr.symbols} path={item.pr.path} repo={item.pr.repo} />}
+      action={
+        <Badge tone="critical" dot>
+          SonarQube failed
+        </Badge>
+      }
+    >
+      <p className="text-muted">
+        SonarQube failed on <PrLink number={item.pr.number} url={item.pr.url} />. Look there before merging.
+      </p>
+    </Row>
   );
 }
 
@@ -330,63 +412,65 @@ function Body({ report }: Readonly<{ report: Report }>) {
   const { fake, shiftId, decisions, pullRequests, night, kept, failures, waiting } = report;
   const gateFailed = pullRequests.filter(({ gate, state }) => gate === "failed" && state === "open");
   const critical: CriticalItem[] = [...failures.map((failure) => ({ failure })), ...gateFailed.map((pr) => ({ pr }))];
+  const patchless = decisions.length > 0 && decisions.every(({ patch }) => !patch);
   return (
     <>
       <Summary report={report} />
-      <Overview report={report} />
-      <Figures report={report} />
-      <div className="grid gap-x-12 gap-y-12 pt-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr] lg:gap-y-0">
+      <Pipeline report={report} />
+      <div className="mt-12 grid gap-x-12 gap-y-12 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr] lg:gap-y-10">
         <div className="space-y-12 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-          <Section title="Critical" count={critical.length} note="failed, blocked or refused by SonarQube">
-            <List items={critical} none="Nothing failed.">
+          <Section title="Stopped for safety" count={critical.length} note="nothing was removed. Each says why">
+            <List items={critical} none="Nothing was stopped.">
               {(item) => <CriticalRow key={criticalKey(item)} item={item} />}
             </List>
           </Section>
-          <Section title="Needs review" count={decisions.length} note="approve or keep each change">
-            <List items={decisions} none="Nothing waits for your decision.">
-              {(decision) => <DecisionItem key={decision.unitKey} decision={decision} />}
-            </List>
+          <Section
+            title="Needs your decision"
+            count={decisions.length}
+            note={patchless ? "approve to remove it, or keep it. The crew writes each patch after you approve" : "approve to remove it, or keep it"}
+          >
+            <Decisions decisions={decisions} />
           </Section>
-          <Section title="Pull requests" count={pullRequests.length} note="drafts on GitHub">
+          <Section title="Pull requests" count={pullRequests.length} note="opened on GitHub">
             <List items={pullRequests} none="None.">
               {(pr) => <PrItem key={pr.url} pr={pr} />}
             </List>
           </Section>
-          <Section title="Safe to ignore" count={kept.length} note="the evidence or a person says they are in use">
-            <List items={kept} none="Nothing." shown={FOLDED}>
+          <Section title="In use, left alone" count={kept.length} note="something uses them, so nothing to do">
+            <List items={kept} none="Nothing.">
               {(item) => (
-                <li key={item.key} className={`grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-4 ${ITEM}`}>
-                  <Place symbols={[item.symbol]} path={item.path} repo={item.repo} />
-                  <span className="caption">{item.reasons.join("; ") || "No reason was stored."}</span>
-                </li>
+                <Row key={item.key} place={<Place symbols={[item.symbol]} path={item.path} repo={item.repo} />}>
+                  <p className="text-muted [overflow-wrap:anywhere]">{sentence(item.reasons.map(plain).join("; ")) || "No reason was stored."}</p>
+                </Row>
               )}
             </List>
           </Section>
           {waiting.units.length > 0 && (
             <Section title="Waiting" count={waiting.units.length}>
-              <List items={waiting.units} none="Nothing." shown={FOLDED}>
+              <List items={waiting.units} none="Nothing.">
                 {(unit) => (
-                  <li key={unit.unitKey} className={ITEM}>
-                    <Place {...unit} />
-                    <p className="caption mt-1 pl-14">{unit.reason}</p>
-                  </li>
+                  <Row key={unit.unitKey} place={<Place {...unit} />}>
+                    <p className="text-muted">{unit.reason}</p>
+                  </Row>
                 )}
               </List>
             </Section>
           )}
         </div>
-        <div className="order-first lg:order-none lg:col-start-2 lg:row-start-1 lg:border-l lg:border-line lg:pl-12">
+        <div className="order-first lg:order-none lg:col-start-2 lg:row-start-1">
           <NextSteps report={report} />
         </div>
-        <div className="space-y-10 lg:col-start-2 lg:row-start-2 lg:border-l lg:border-line lg:pt-10 lg:pl-12">
-          <AtAGlance report={report} />
+        <div className="space-y-10 self-start lg:sticky lg:top-6 lg:col-start-2 lg:row-start-2">
+          <Budget report={report} />
           <Section title="How the night went">
             <NightFacts night={night} />
           </Section>
           <Section title="Full record">
-            <p className="text-sm">
+            <p className="text-sm text-muted">Every step of the night is in</p>
+            <p className="mt-1 text-sm [overflow-wrap:anywhere]">
               <Code>{`${fake ? "runs-fakes" : "runs"}/${shiftId}/log.txt`}</Code>
             </p>
+            <p className="caption mt-2">Written at {momentOf(report.generatedAt)}.</p>
           </Section>
         </div>
       </div>

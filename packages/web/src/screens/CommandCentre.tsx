@@ -8,23 +8,28 @@ import { useStatus } from "../status.ts";
 import {
   AGENT_NAMES,
   ActionLink,
-  Badge,
   Button,
   Code,
   ConfidenceMark,
-  FileTile,
+  Dot,
   Loaded,
-  Metric,
-  PartsBar,
-  Honeycomb,
-  percent,
+  Meter,
+  More,
+  Place,
+  Row,
+  Rows,
   Section,
   Segmented,
+  type Stage,
+  Stages,
   Time,
-  type Tone,
+  Verdict,
   clockOf,
+  percent,
+  readable,
+  shortRepo,
+  type Tone,
 } from "../ui.tsx";
-
 /** Enough to see what the crew is doing; the rest is in the log. */
 const RECENT = 8;
 /** The newest few; the count says how many more there are. */
@@ -40,9 +45,9 @@ function headline({ crew, shift, step }: Status): string {
 
 function NowLine({ status }: Readonly<{ status: Status }>) {
   const { step, shift } = status;
-  if (!step && !shift) return <p className="caption mt-2">Choose the repositories and the hours, and the crew works through the night.</p>;
+  if (!step && !shift) return <p className="mt-2 text-muted">Choose the repositories and the hours, and the crew works through the night.</p>;
   return (
-    <p className="caption mt-2">
+    <p className="mt-2 text-muted">
       {step && (
         <>
           Now {AGENT_NAMES[step.agent]}: {step.message}
@@ -107,28 +112,40 @@ function remember(chosen: string[]): void {
 }
 
 /** The part after the owner, for a list in which every repository has the same owner. */
-const withoutOwner = (repo: string) => repo.slice(repo.indexOf("/") + 1);
+const withoutOwner = shortRepo;
 
-function RepoFacts({ repo }: Readonly<{ repo: RepoStatus }>) {
-  const facts: string[] = [];
-  if (repo.branch && repo.branch !== "main") facts.push(`on ${repo.branch}`);
-  if (repo.survey) facts.push(count(repo.survey.candidates, "finding"));
+/** What a repository has to say for itself, in one short line. A new one says only that. */
+function repoNote(repo: RepoStatus): { text: string; tone: Tone } {
+  if (repo.hold !== null) return { text: `On hold: ${repo.hold}`, tone: "warning" };
+  if (!repo.survey) return { text: "Not surveyed yet", tone: "neutral" };
+  const facts = [count(repo.survey.candidates, "finding")];
   if (repo.openPrs > 0) facts.push(count(repo.openPrs, "open PR"));
+  if (repo.branch && repo.branch !== "main") facts.push(`on ${repo.branch}`);
+  return { text: facts.join(" · "), tone: "success" };
+}
+
+const NOTE_INK: Record<Tone, string> = {
+  neutral: "text-muted",
+  info: "text-muted",
+  success: "text-muted",
+  warning: "text-warning-ink",
+  critical: "text-critical-ink",
+};
+
+/** A square box with a tick, drawn in the theme's colours; the real checkbox under it keeps the keyboard and the screen reader. */
+function Tick({ checked, disabled, onChange }: Readonly<{ checked: boolean; disabled: boolean; onChange: (on: boolean) => void }>) {
   return (
-    <span className="flex shrink-0 items-center gap-3 text-xs text-muted">
-      {facts.map((fact) => (
-        <span key={fact} className="whitespace-nowrap">
-          {fact}
-        </span>
-      ))}
-      {repo.survey ? (
-        <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-success-ink">
-          <span aria-hidden className="size-1.5 rounded-full bg-success" />
-          Surveyed
-        </span>
-      ) : (
-        <span className="whitespace-nowrap">New</span>
-      )}
+    <span className="relative grid size-[18px] shrink-0 place-items-center">
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+        className="peer size-full appearance-none rounded-[5px] border-[1.5px] border-line-strong bg-sheet transition checked:border-ink checked:bg-ink"
+      />
+      <svg aria-hidden="true" viewBox="0 0 16 16" className="pointer-events-none absolute size-3 text-on-ink opacity-0 peer-checked:opacity-100">
+        <path d="M3.5 8.5l3 3 6-7" className="fill-none stroke-current" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
     </span>
   );
 }
@@ -136,83 +153,123 @@ function RepoFacts({ repo }: Readonly<{ repo: RepoStatus }>) {
 function RepoRow({ repo, oneOwner, checked, onToggle }: Readonly<{ repo: RepoStatus; oneOwner: boolean; checked: boolean; onToggle: (on: boolean) => void }>) {
   const held = repo.hold !== null;
   const name = oneOwner ? withoutOwner(repo.repo) : repo.repo;
+  const note = repoNote(repo);
   return (
-    <li>
+    <li className="min-w-0">
       <label
         title={held ? `On hold: ${repo.hold}` : repo.repo}
-        className={`flex min-h-12 items-center gap-3 rounded-md px-3 py-2 transition ${
-          held ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-sheet has-checked:bg-sheet"
-        }`}
+        className={`flex h-full items-center gap-3 rounded-md border bg-sheet px-3.5 py-2.5 transition ${
+          checked ? "border-ink" : "border-line"
+        } ${held ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:border-line-strong"}`}
       >
-        <input type="checkbox" className="size-4 shrink-0 accent-current" checked={checked} disabled={held} onChange={(event) => onToggle(event.target.checked)} />
+        <Tick checked={checked} disabled={held} onChange={onToggle} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium">
-            {oneOwner && <span className="sr-only">{repo.repo.slice(0, repo.repo.indexOf("/") + 1)}</span>}
-            {name}
+          <span className="flex items-center gap-2">
+            <span className="truncate text-sm font-medium">
+              {oneOwner && <span className="sr-only">{repo.repo.slice(0, repo.repo.indexOf("/") + 1)}</span>}
+              {name}
+            </span>
+            {repo.survey && !held && <Dot tone="success" />}
           </span>
-          {held && <span className="block truncate text-xs text-warning-ink">On hold: {repo.hold}</span>}
+          <span className={`caption block truncate ${NOTE_INK[note.tone]}`}>{note.text}</span>
         </span>
-        {!held && <RepoFacts repo={repo} />}
       </label>
     </li>
   );
 }
 
+type RepoFilter = "all" | "surveyed" | "new";
+
+const FILTERS: Record<RepoFilter, (repo: RepoStatus) => boolean> = {
+  all: () => true,
+  surveyed: (repo) => repo.survey !== null && repo.survey !== undefined,
+  new: (repo) => !repo.survey,
+};
+
+function SearchBox({ value, onChange }: Readonly<{ value: string; onChange: (value: string) => void }>) {
+  return (
+    <span className="relative block w-full sm:w-60">
+      <svg aria-hidden="true" viewBox="0 0 16 16" className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted">
+        <circle cx="7" cy="7" r="4.5" className="fill-none stroke-current" strokeWidth="1.5" />
+        <path d="M10.5 10.5L14 14" className="stroke-current" strokeWidth="1.5" strokeLinecap="round" />
+      </svg>
+      <input
+        type="search"
+        aria-label="Find a repository"
+        placeholder="Find a repository"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
+        className="h-9 w-full rounded-full border border-line-strong bg-sheet pr-4 pl-9 text-sm transition hover:border-ink focus:border-ink"
+      />
+    </span>
+  );
+}
+
 function RepoChoice({ repos, chosen, onChange }: Readonly<{ repos: RepoStatus[]; chosen: string[]; onChange: (repos: string[]) => void }>) {
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<RepoFilter>("all");
   const oneOwner = new Set(repos.map(({ repo }) => repo.split("/")[0])).size === 1;
   const words = query.trim().toLowerCase();
-  const shown = repos.filter(({ repo }) => repo.toLowerCase().includes(words));
-  // Repositories that can be chosen first, then those on hold, each group by name.
-  const ordered = shown.toSorted((a, b) => Number(a.hold !== null) - Number(b.hold !== null) || a.repo.localeCompare(b.repo));
+  const shown = repos.filter((repo) => FILTERS[filter](repo) && repo.repo.toLowerCase().includes(words));
+  // Surveyed first, most findings first, then new ones, then those on hold; ties by name.
+  const rank = (repo: RepoStatus) => (repo.hold === null ? 0 : 2) + (repo.survey ? 0 : 1);
+  const ordered = shown.toSorted(
+    (a, b) => rank(a) - rank(b) || (b.survey?.candidates ?? 0) - (a.survey?.candidates ?? 0) || a.repo.localeCompare(b.repo),
+  );
   const open = repos.filter(({ hold }) => hold === null).length;
+  const pickable = ordered.filter(({ hold }) => hold === null).map(({ repo }) => repo);
+  const allShownChosen = pickable.length > 0 && pickable.every((repo) => chosen.includes(repo));
+  const hidden = chosen.filter((repo) => !ordered.some((each) => each.repo === repo)).length;
   const toggle = (repo: string, on: boolean) => onChange(on ? [...chosen, repo] : chosen.filter((each) => each !== repo));
+  const toggleShown = () =>
+    onChange(allShownChosen ? chosen.filter((repo) => !pickable.includes(repo)) : [...new Set([...chosen, ...pickable])]);
+  let selectWords = pickable.length === open ? "Select all" : `Select these ${pickable.length}`;
+  if (allShownChosen) selectWords = "Unselect these";
+  const counts = { all: repos.length, surveyed: repos.filter(FILTERS.surveyed).length, new: repos.filter(FILTERS.new).length };
   return (
     <fieldset className="min-w-0">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <legend className="caption float-left">
-          Repositories <span className="text-ink">{chosen.length}</span> of {open} chosen
-        </legend>
-        <div className="flex items-center gap-2">
-          {repos.length > 6 && (
-            <input
-              type="search"
-              aria-label="Find a repository"
-              placeholder="Find a repository"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
-              className="h-9 w-56 rounded-full border border-line-strong bg-sheet px-4 text-sm transition hover:border-ink focus:border-ink"
-            />
+      <legend className="float-left w-full">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="font-medium">Repositories</span>
+          <span className="text-sm text-muted">
+            <span className="font-medium text-ink">{chosen.length}</span> chosen
+            {hidden > 0 && `, ${hidden} not in view`}
+            {repos.length > open && ` · ${repos.length - open} on hold`}
+          </span>
+        </span>
+      </legend>
+      <div className="clear-both flex flex-wrap items-center gap-3 pt-4">
+        {repos.length > 6 && <SearchBox value={query} onChange={setQuery} />}
+        {counts.surveyed > 0 && counts.new > 0 && (
+          <Segmented
+            label="Show"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: "all", label: `All ${counts.all}` },
+              { value: "surveyed", label: `Surveyed ${counts.surveyed}` },
+              { value: "new", label: `New ${counts.new}` },
+            ]}
+          />
+        )}
+        <span className="flex items-center gap-1 sm:ml-auto">
+          {pickable.length > 1 && (
+            <button type="button" onClick={toggleShown} className="h-9 rounded-full px-3 text-sm font-medium text-muted transition hover:text-ink">
+              {selectWords}
+            </button>
           )}
           {chosen.length > 0 && (
-            <button type="button" onClick={() => onChange([])} className="h-9 rounded-full px-3 text-sm text-muted transition hover:text-ink">
+            <button type="button" onClick={() => onChange([])} className="h-9 rounded-full px-3 text-sm font-medium text-muted transition hover:text-ink">
               Clear
             </button>
           )}
-        </div>
+        </span>
       </div>
-      {chosen.length > 0 && (
-        <ul aria-label="Chosen repositories" className="mt-3 flex flex-wrap gap-2">
-          {chosen.map((repo) => (
-            <li key={repo}>
-              <button
-                type="button"
-                onClick={() => toggle(repo, false)}
-                className="inline-flex h-8 items-center gap-2 rounded-full bg-ink px-3.5 text-sm text-on-ink transition hover:bg-accent-strong"
-              >
-                {oneOwner ? withoutOwner(repo) : repo}
-                <span aria-hidden>×</span>
-                <span className="sr-only">, remove</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
       {ordered.length === 0 ? (
-        <p className="caption mt-4">No repository matches “{query}”.</p>
+        <p className="caption mt-4">{words ? `No repository matches “${query}”.` : "No repository here."}</p>
       ) : (
-        <ul className="mt-3 grid max-h-[22rem] gap-x-4 overflow-y-auto rounded-md border border-line p-1 sm:grid-cols-2">
+        <ul className="-mx-1 mt-4 grid max-h-[23rem] grid-cols-1 gap-2 overflow-y-auto px-1 py-1 sm:grid-cols-2 xl:grid-cols-3">
           {ordered.map((repo) => (
             <RepoRow key={repo.repo} repo={repo} oneOwner={oneOwner} checked={chosen.includes(repo.repo)} onToggle={(on) => toggle(repo.repo, on)} />
           ))}
@@ -249,7 +306,7 @@ function StartForm({ repos, status }: Readonly<{ repos: RepoStatus[]; status: St
       <div className="mt-5 flex flex-wrap items-end justify-between gap-4 border-t border-line pt-5">
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col">
-            <span className="caption mb-2">Hours</span>
+            <span className="mb-2 text-sm font-medium">Hours</span>
             <input
               type="number"
               min="0.5"
@@ -258,17 +315,17 @@ function StartForm({ repos, status }: Readonly<{ repos: RepoStatus[]; status: St
               required
               value={hours}
               onChange={(event) => setHours(event.target.value)}
-              className="h-10 w-24 rounded-full border border-line-strong bg-sheet px-4 text-sm transition hover:border-ink focus:border-ink"
+              className="h-9 w-24 rounded-full border border-line-strong bg-sheet px-4 text-sm transition hover:border-ink focus:border-ink"
             />
           </label>
-          <div role="group" aria-label="Quick hours" className="inline-flex h-10 items-center rounded-full border border-line p-1">
+          <div role="group" aria-label="Quick hours" className="inline-flex h-9 items-center rounded-full border border-line-strong p-0.5">
             {QUICK_HOURS.map((each) => (
               <button
                 key={each}
                 type="button"
                 aria-pressed={hours === each}
                 onClick={() => setHours(each)}
-                className={`rounded-full px-3.5 py-1 text-sm transition ${hours === each ? "bg-ink text-on-ink" : "text-muted hover:text-ink"}`}
+                className={`h-full rounded-full px-3.5 text-sm transition ${hours === each ? "bg-ink text-on-ink" : "text-muted hover:text-ink"}`}
               >
                 {each} h
               </button>
@@ -276,7 +333,7 @@ function StartForm({ repos, status }: Readonly<{ repos: RepoStatus[]; status: St
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-4">
-          <p className="caption max-w-xs text-xs">{chosen.length === 0 ? "Choose at least one repository." : budgetText(chosen.length, status.use)}</p>
+          <p className="caption max-w-xs">{chosen.length === 0 ? "Choose at least one repository." : budgetText(chosen.length, status.use)}</p>
           <Button type="submit" primary disabled={busy || waiting || chosen.length === 0}>
             {waiting ? "Start asked for" : "Start a shift"}
           </Button>
@@ -290,7 +347,7 @@ function StartForm({ repos, status }: Readonly<{ repos: RepoStatus[]; status: St
 function StartPanel({ status }: Readonly<{ status: Status }>) {
   const repos = useResource(api.repos, "repos");
   return (
-    <section aria-label="Start a shift" className="mt-8 rounded-lg bg-soft p-5">
+    <section aria-label="Start a shift" className="panel mt-8 p-5 sm:p-6">
       <Loaded resource={repos} what="the repositories">
         {({ items }) => <StartForm repos={items} status={status} />}
       </Loaded>
@@ -298,165 +355,103 @@ function StartPanel({ status }: Readonly<{ status: Status }>) {
   );
 }
 
-/** The figure that asks for a person, and how far the investigation has got. */
+/** The same five stages as the Morning Report, counted over every shift. */
 function Overview({ status }: Readonly<{ status: Status }>) {
   const { counts } = status;
   const open = Math.max(0, counts.findings - counts.dead - counts.kept);
+  const stages: Stage[] = [
+    { label: "Flagged", value: counts.findings, help: open > 0 ? `${open} not checked yet` : "All checked", tone: "neutral" },
+    { label: "In use", value: counts.kept, help: "Something uses it. Left alone.", tone: "success" },
+    { label: "May be unused", value: counts.dead, help: "Could be removed", tone: "warning" },
+    { label: "Needs you", value: counts.needDecision, help: "Approve or keep each change", tone: "warning", urgent: counts.needDecision > 0 },
+    { label: "PRs ready", value: counts.readyPrs, help: `${counts.openPrs} open on GitHub`, tone: "success" },
+  ];
   return (
-    <div className="mt-10 grid gap-x-16 gap-y-8 border-b border-line pb-10 lg:grid-cols-[auto_1fr] lg:items-end">
-      <div>
-        <p className="display text-[4.5rem] leading-[0.9] sm:text-[5.5rem]">{counts.needDecision}</p>
-        <p className="caption mt-3 text-base">{counts.needDecision === 1 ? "change waits" : "changes wait"} for your decision</p>
-      </div>
-      <div>
-        <p className="mb-4 text-[0.9375rem]">
-          <span className="display text-2xl text-success-ink">{percent(counts.investigated, counts.findings)}%</span>{" "}
-          <span className="text-muted">of the findings investigated</span>
-        </p>
-        <PartsBar
-          label="Findings by verdict"
-          parts={[
-            { value: counts.kept, label: "kept as in use", tone: "success" },
-            { value: counts.dead, label: "may be dead", tone: "warning" },
-            { value: open, label: "without a verdict", tone: "neutral" },
-          ]}
-        />
-      </div>
+    <div className="mt-10">
+      <Stages
+        label="Findings over every shift"
+        stages={stages}
+        note={`Counted over every shift. ${percent(counts.investigated, counts.findings)}% of the flagged code is looked at closely.`}
+      />
     </div>
   );
 }
 
-function share(part: number, whole: number): number | null {
-  return whole > 0 ? percent(part, whole) : null;
-}
-
-function AtAGlance({ status }: Readonly<{ status: Status }>) {
-  const { counts, use } = status;
+function Budget({ status }: Readonly<{ status: Status }>) {
+  const { model, tirion } = status.use;
   return (
-    <Section title="Crew at a glance">
-      <Honeycomb
-        label="Shares of the findings, the pull requests and the budgets"
-        cells={[
-          { label: "Investigated", value: share(counts.investigated, counts.findings) },
-          { label: "With a verdict", value: share(counts.dead + counts.kept, counts.findings) },
-          { label: "PRs ready", value: share(counts.readyPrs, counts.openPrs) },
-          { label: "Tirion runs left", value: share(use.tirion.cap - use.tirion.used, use.tirion.cap) },
-          { label: "Model calls left", value: share(use.model.cap - use.model.used, use.model.cap) },
-          { label: "Kept in use", value: share(counts.kept, counts.findings) },
-        ]}
-      />
+    <Section title="Budget">
+      <div className="panel space-y-5 p-5">
+        <Meter label="Model calls" used={model.used} cap={model.cap} unit="calls" />
+        <Meter label="Tirion runs" used={tirion.used} cap={tirion.cap} unit="runs" />
+      </div>
     </Section>
   );
 }
 
-function Figures({ status }: Readonly<{ status: Status }>) {
-  const { counts, use } = status;
+function Review({ finding, words }: Readonly<{ finding: FindingSummary; words: string }>) {
   return (
-    <ul aria-label="Counts" className="grid grid-cols-2 gap-y-6 border-b border-line py-8 md:grid-cols-4 md:divide-x md:divide-line [&>li]:px-0 md:[&>li]:px-8 md:[&>li:first-child]:pl-0">
-      <li>
-        <Metric value={counts.findings} label="Findings" hint={`${counts.kept} kept`} />
-      </li>
-      <li>
-        <Metric value={counts.investigated} label="Investigated" hint={`${use.model.used} of ${use.model.cap} model calls`} />
-      </li>
-      <li>
-        <Metric value={counts.dead} label="Potentially dead" hint={`${use.tirion.used} of ${use.tirion.cap} Tirion runs`} tone="warning" />
-      </li>
-      <li>
-        <Metric value={counts.readyPrs} label="PRs ready" hint={`${counts.openPrs} open`} tone={counts.readyPrs > 0 ? "success" : "neutral"} />
-      </li>
-    </ul>
+    <ActionLink href={findingHref(finding.repo, finding.key)}>
+      {words} <span className="sr-only">{finding.symbol}</span>
+    </ActionLink>
   );
 }
 
-function Who({ finding }: Readonly<{ finding: FindingSummary }>) {
-  return (
-    <span className="flex min-w-0 items-center gap-4">
-      <FileTile path={finding.path} />
-      <span className="min-w-0">
-        <span className="block truncate font-medium">{finding.symbol}</span>
-        <span className="caption block truncate" title={`${finding.path} in ${finding.repo}`}>
-          {finding.path} · {finding.repo}
-        </span>
-      </span>
-    </span>
-  );
-}
-
-const ROW = "grid items-center gap-x-6 gap-y-2 py-3";
+const placeOf = (finding: FindingSummary) => <Place symbols={[finding.symbol]} path={finding.path} repo={finding.repo} />;
 
 function DecisionRow({ finding }: Readonly<{ finding: FindingSummary }>) {
-  return (
-    <li className={`${ROW} grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_auto_auto]`}>
-      <Who finding={finding} />
-      <span className="hidden sm:inline">
-        <ConfidenceMark confidence={finding.confidence} compact />
-      </span>
-      <ActionLink href={findingHref(finding.repo, finding.key)}>
-        Review <span className="sr-only">{finding.symbol}</span>
-      </ActionLink>
-    </li>
-  );
+  return <Row place={placeOf(finding)} marks={<ConfidenceMark confidence={finding.confidence} compact />} action={<Review finding={finding} words="Review" />} />;
 }
 
-const VERDICTS: Record<FindingSummary["status"], { words: string; tone: Tone }> = {
-  dead: { words: "May be dead", tone: "warning" },
-  kept: { words: "Kept", tone: "success" },
-  candidate: { words: "No verdict", tone: "neutral" },
-};
+function PrMark({ finding }: Readonly<{ finding: FindingSummary }>) {
+  const pr = finding.unit?.pr;
+  return <span className={`w-14 text-sm ${pr && isReady(pr) ? "text-success-ink" : "text-muted"}`}>{pr ? `PR #${pr.number}` : "No PR"}</span>;
+}
 
 function ResultRow({ finding }: Readonly<{ finding: FindingSummary }>) {
-  const verdict = VERDICTS[finding.status];
-  const pr = finding.unit?.pr;
   return (
-    <li className={`${ROW} grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_auto_4rem_auto]`}>
-      <Who finding={finding} />
-      <span className="hidden sm:inline">
-        <Badge tone={verdict.tone} dot>
-          {verdict.words}
-        </Badge>
-      </span>
-      <span className={`hidden text-sm sm:inline ${pr && isReady(pr) ? "text-success-ink" : "text-muted"}`}>{pr ? `PR #${pr.number}` : "No PR"}</span>
-      <ActionLink href={findingHref(finding.repo, finding.key)}>
-        Details <span className="sr-only">{finding.symbol}</span>
-      </ActionLink>
-    </li>
+    <Row
+      place={placeOf(finding)}
+      marks={
+        <>
+          <Verdict status={finding.status} />
+          <PrMark finding={finding} />
+        </>
+      }
+      action={<Review finding={finding} words="Details" />}
+    />
   );
 }
 
-function Rows<Item>({
+function List<Item>({
   items,
   total,
   none,
   more,
   onMore,
   children,
-}: Readonly<{ items: Item[]; total: number; none: string; more: (rest: number) => string; onMore?: () => void; children: (item: Item) => ReactNode }>) {
+}: Readonly<{ items: Item[]; total: number; none: string; more: (rest: number) => string; onMore: () => void; children: (item: Item) => ReactNode }>) {
   if (items.length === 0) return <p className="caption">{none}</p>;
   const rest = total - items.length;
   return (
     <>
-      <ul>{items.map(children)}</ul>
-      {rest > 0 &&
-        (onMore ? (
-          <div className="mt-4">
-            <Button onClick={onMore}>{more(rest)}</Button>
-          </div>
-        ) : (
-          <p className="caption mt-3">{more(rest)}</p>
-        ))}
+      <Rows>{items.map(children)}</Rows>
+      {rest > 0 && <More onClick={onMore}>{more(rest)}</More>}
     </>
   );
 }
 
+const moreText = (step: number) => (rest: number) => (rest > step ? `Show ${step} more of ${rest}` : `Show ${rest} more`);
+
 function Decisions({ needed }: Readonly<{ needed: number }>) {
-  const page = useResource(() => api.findings({ needsDecision: "true", limit: SHOWN_DECISIONS }), `decisions-${needed}`);
+  const [limit, setLimit] = useState(SHOWN_DECISIONS);
+  const page = useResource(() => api.findings({ needsDecision: "true", limit }), `decisions-${needed}-${limit}`);
   return (
     <Loaded resource={page} what="the findings that wait for you">
       {({ items, total }) => (
-        <Rows items={items} total={total} none="Nothing waits for you." more={(rest) => `And ${rest} more.`}>
+        <List items={items} total={total} none="Nothing waits for you." more={moreText(SHOWN_DECISIONS * 2)} onMore={() => setLimit(limit + SHOWN_DECISIONS * 2)}>
           {(finding) => <DecisionRow key={finding.key} finding={finding} />}
-        </Rows>
+        </List>
       )}
     </Loaded>
   );
@@ -468,15 +463,15 @@ function Results({ lastEvent }: Readonly<{ lastEvent: number }>) {
   return (
     <Loaded resource={page} what="the findings">
       {({ items, total }) => (
-        <Rows
+        <List
           items={items}
           total={total}
           none="No findings yet. They appear once a repository is surveyed."
-          more={(rest) => (rest > SHOWN_RESULTS ? `Show ${SHOWN_RESULTS} more of ${rest}` : `Show ${rest} more`)}
+          more={moreText(SHOWN_RESULTS)}
           onMore={() => setLimit(limit + SHOWN_RESULTS)}
         >
           {(finding) => <ResultRow key={`${finding.repo}-${finding.key}`} finding={finding} />}
-        </Rows>
+        </List>
       )}
     </Loaded>
   );
@@ -519,10 +514,10 @@ function RecentActivity({ lastEvent }: Readonly<{ lastEvent: number }>) {
           items.length === 0 ? (
             <p className="caption">Nothing has happened yet.</p>
           ) : (
-            <ol className="space-y-4">
+            <ol className="divide-y divide-line border-y border-line">
               {items.toReversed().map(({ seq, event }) => (
-                <li key={seq} className="text-sm">
-                  <span className="caption flex gap-2 text-xs">
+                <li key={seq} className="py-3 text-sm">
+                  <span className="caption flex min-w-0 gap-2">
                     <Time iso={event.ts} withSeconds />
                     <span>·</span>
                     <span>{AGENT_NAMES[event.agent]}</span>
@@ -536,7 +531,7 @@ function RecentActivity({ lastEvent }: Readonly<{ lastEvent: number }>) {
                     )}
                   </span>
                   <span className="mt-0.5 line-clamp-2" title={event.message}>
-                    {event.message}
+                    {readable(event.message)}
                   </span>
                 </li>
               ))}
@@ -586,14 +581,17 @@ function RepoLine({ repo, name, inShift }: Readonly<{ repo: RepoStatus; name: st
         <span className="min-w-0 truncate font-medium" title={repo.repo}>
           {name}
         </span>
-        <span className={`shrink-0 text-xs whitespace-nowrap ${STATE_INK[state.tone]}`}>{state.words}</span>
+        <span className={`caption inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap ${STATE_INK[state.tone]}`}>
+          <Dot tone={state.tone} />
+          {state.words}
+        </span>
       </span>
       {repo.hold !== null ? (
-        <span className="caption mt-0.5 block truncate text-xs" title={repo.hold}>
+        <span className="caption mt-0.5 block truncate" title={repo.hold}>
           {repo.hold}
         </span>
       ) : (
-        facts.length > 0 && <span className="caption mt-0.5 block truncate text-xs">{facts.join(" · ")}</span>
+        facts.length > 0 && <span className="caption mt-0.5 block truncate">{facts.join(" · ")}</span>
       )}
     </li>
   );
@@ -620,8 +618,10 @@ function RepoLines({ items, shiftRepos }: Readonly<{ items: RepoStatus[]; shiftR
         ))}
       </ul>
       {(rest > 0 || all) && (
-        <div className="mt-4">
-          <Button onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show ${rest} more`}</Button>
+        <div className="mt-2">
+          <More open={all} onClick={() => setAll(!all)}>
+            {all ? "Show fewer" : `Show ${rest} more`}
+          </More>
         </div>
       )}
     </>
@@ -660,15 +660,14 @@ export function CommandCentre() {
           </div>
           {!data.shift && <StartPanel status={data} />}
           <Overview status={data} />
-          <Figures status={data} />
-          <div className="grid gap-x-12 gap-y-10 pt-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="mt-12 grid gap-x-12 gap-y-12 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <Work status={data} />
-            <div className="space-y-10 lg:border-l lg:border-line lg:pl-12">
-              <AtAGlance status={data} />
+            <div className="space-y-10">
+              <Budget status={data} />
               <RecentActivity lastEvent={data.lastEvent} />
             </div>
           </div>
-          <div className="mt-12 border-t border-line pt-10">
+          <div className="mt-14">
             <Repositories status={data} />
           </div>
         </>

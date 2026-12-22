@@ -11,17 +11,17 @@ describe("the Morning Report", () => {
     expect(await screen.findByRole("heading", { level: 1, name: /1 pull request is ready for review/ })).toBeTruthy();
     const titles = screen.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent);
     expect(titles).toEqual([
-      "Critical: 0",
-      "Needs review: 0",
+      "Stopped for safety: 0",
+      "Needs your decision: 0",
       "Pull requests: 0",
-      "Safe to ignore: 0",
+      "In use, left alone: 0",
       "Next steps",
-      "The night at a glance",
+      "Budget",
       "How the night went",
       "Full record",
     ]);
     expect(screen.getByText("1 pull request is ready for review on GitHub.")).toBeTruthy();
-    expect(screen.getByText("The crew has 3 findings: 1 kept, 2 that may be dead, 0 without a verdict.")).toBeTruthy();
+    expect(screen.getByText(/flagged 3 pieces of code that looked unused. A closer look showed 1 is in use, and 2 may really be unused./)).toBeTruthy();
     expect(screen.getByText("runs/s1/log.txt")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Morning Report" }).getAttribute("href")).toBe("/report/s1");
   });
@@ -51,7 +51,8 @@ describe("the Morning Report", () => {
     expect(screen.getByText(/3 min 0 s: the crew was killed or crashed. It went on at validate./)).toBeTruthy();
     expect(screen.getByText(/2 looks at GitHub or SonarQube failed/)).toBeTruthy();
     expect(screen.getByText(/Called from src\/d.ts/)).toBeTruthy();
-    expect(screen.getByText(/the checks got worse, so no pull request was opened. A test broke./)).toBeTruthy();
+    expect(screen.getByText("Checks got worse")).toBeTruthy();
+    expect(screen.getByText("A test broke.")).toBeTruthy();
     expect(screen.getByText(/The limit of 400 model calls was reached/)).toBeTruthy();
     expect(screen.getByText("4 findings not worked through yet.")).toBeTruthy();
     expect(screen.getByText("runs-fakes/s1/log.txt")).toBeTruthy();

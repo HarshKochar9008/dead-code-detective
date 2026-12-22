@@ -69,19 +69,32 @@
   text-transform: uppercase;
 }
 
+/*
+ * The type scale has five steps, and nothing smaller than the caption:
+ *   page title (h1) 1.75rem · section title (h2) 1.0625rem · body 0.9375rem · small 0.875rem (text-sm) · caption 0.8125rem.
+ * Big figures use `stat`, in one size.
+ */
+
 /* A small note under a figure or a title, in plain sentence case. */
 @utility caption {
   color: var(--color-muted);
-  font-size: 0.875rem;
-  line-height: 1.4;
+  font-size: 0.8125rem;
+  line-height: 1.45;
 }
 
-/* A white panel with a hairline border. */
-@utility card {
-  background: var(--color-sheet);
-  border: 1px solid var(--color-line);
+/* The one big number: the stages, the meters. */
+@utility stat {
+  font-family: var(--font-display);
+  font-size: 2.25rem;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+/* The one kind of box: a soft grey fill, no border. Everything else is a plain section split by hairlines. */
+@utility panel {
+  background: var(--color-soft);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
 }
 
 /* Dark: the same roles, so every utility follows. Status text shades read at 4.5:1 or better on the dark canvas. */
@@ -225,7 +238,7 @@
   }
 
   h1 {
-    font-size: clamp(1.5rem, 2.4vw, 1.875rem);
+    font-size: clamp(1.5rem, 2.4vw, 1.75rem);
     font-weight: 600;
     letter-spacing: -0.02em;
     line-height: 1.15;
@@ -233,7 +246,7 @@
   }
 
   h2 {
-    font-size: 1.125rem;
+    font-size: 1.0625rem;
     font-weight: 600;
     letter-spacing: -0.01em;
   }
@@ -268,6 +281,12 @@
 
   input {
     accent-color: var(--color-accent);
+  }
+
+  /* Thin scrollbars in the theme's own greys, never the browser's white one on the dark theme. */
+  * {
+    scrollbar-color: var(--color-line-strong) transparent;
+    scrollbar-width: thin;
   }
 
   ::selection {

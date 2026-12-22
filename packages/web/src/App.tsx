@@ -59,12 +59,33 @@ const CREW: Record<Status["crew"], { words: string; tone: Tone }> = {
   "never-started": { words: "Crew not started", tone: "neutral" },
 };
 
-const TITLES: Record<Route["name"], string> = {
-  centre: "Command Centre",
-  finding: "Finding",
-  report: "Morning Report",
-  missing: "Dead Code Detective",
-};
+/** Where the screen sits, as a trail of names. The page's own heading says what it is about. */
+function Crumbs({ route }: Readonly<{ route: Route }>) {
+  const here: Record<Route["name"], string | undefined> = {
+    centre: undefined,
+    report: "Morning Report",
+    finding: route.name === "finding" ? route.repo.slice(route.repo.indexOf("/") + 1) : undefined,
+    missing: "Not found",
+  };
+  const last = here[route.name];
+  return (
+    <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
+      {last === undefined ? (
+        <span className="font-medium">Command Centre</span>
+      ) : (
+        <>
+          <Link href="/" className="text-muted no-underline hover:text-ink">
+            Command Centre
+          </Link>
+          <span aria-hidden="true" className="text-line-strong">
+            /
+          </span>
+          <span className="truncate font-medium">{last}</span>
+        </>
+      )}
+    </nav>
+  );
+}
 
 /** Plain line icons, drawn in the text colour. */
 function Icon({ name }: Readonly<{ name: "home" | "report" }>) {
@@ -160,14 +181,9 @@ function TopBar({
 }: Readonly<{ route: Route; status: Status | undefined }>) {
   const connection = CONNECTION[useConnection()];
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pb-8">
-      <p
-        aria-hidden="true"
-        className="text-2xl font-medium tracking-tight sm:text-[1.75rem]"
-      >
-        {TITLES[route.name]}
-      </p>
-      <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
+    <div className="mb-8 flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-line pb-4">
+      <Crumbs route={route} />
+      <div className="ml-auto flex flex-wrap items-center gap-2">
         {status && (
           <Badge tone={CREW[status.crew].tone} dot>
             {CREW[status.crew].words}

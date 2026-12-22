@@ -192,7 +192,8 @@ describe("the Command Centre", () => {
     expect(await screen.findByRole("heading", { name: /^Investigation results/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "All findings" }).getAttribute("aria-pressed")).toBe("true");
     expect(await screen.findByText("PR #7")).toBeTruthy();
-    expect(screen.getByText("Kept")).toBeTruthy();
+    const kept = screen.getByRole("link", { name: "Details README" }).closest("li") as HTMLElement;
+    expect(within(kept).getByText("In use")).toBeTruthy();
     expect(screen.getByText("No PR")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Show 1 more" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Details oldHelper" }).getAttribute("href")).toBe("/findings/owner%2Fharbour-ui/0123456789ab");

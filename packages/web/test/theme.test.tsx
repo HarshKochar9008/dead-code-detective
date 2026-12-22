@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyTheme, initialTheme, Logo, ThemeToggle } from "../src/theme.tsx";
-import { Honeycomb, PartsBar, percent } from "../src/ui.tsx";
+import { Meter, Place, percent } from "../src/ui.tsx";
 
 function prefers(dark: boolean, calm = false): void {
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("dark") ? dark : calm }));
@@ -77,37 +77,24 @@ describe("the theme", () => {
   });
 });
 
-describe("the honeycomb and the split bar", () => {
-  it("lists every share in words, with a dash where there is nothing to share", () => {
-    render(
-      <Honeycomb
-        label="Shares"
-        cells={[
-          { label: "High", value: 90 },
-          { label: "Middle", value: 50 },
-          { label: "Low", value: 10 },
-          { label: "None", value: null },
-          { label: "Zero", value: 0 },
-          { label: "Full", value: 100 },
-        ]}
-      />,
-    );
-    const items = screen.getAllByRole("listitem").map(({ textContent }) => textContent);
-    expect(items).toEqual(["90%High", "50%Middle", "10%Low", "–None", "0%Zero", "100%Full"]);
+describe("the budget meter and the row's place", () => {
+  it("says what is left and what is used, and keeps shares between 0 and 100", () => {
+    render(<Meter label="Model calls" used={287} cap={300} unit="calls" />);
+    expect(screen.getByText("13 calls left")).toBeTruthy();
+    expect(screen.getByRole("meter", { name: "Model calls" }).getAttribute("aria-valuetext")).toBe("287 of 300 used");
+    expect([percent(3, 4), percent(5, 4), percent(-1, 4), percent(1, 0)]).toEqual([75, 100, 0, 0]);
   });
 
-  it("gives the numbers in its key and keeps shares between 0 and 100", () => {
+  it("names a whole file once, and a symbol with its file", () => {
     render(
-      <PartsBar
-        label="Patches"
-        parts={[
-          { value: 3, label: "held", tone: "success" },
-          { value: 0, label: "worse", tone: "critical" },
-          { value: 1, label: "open", tone: "neutral" },
-        ]}
-      />,
+      <ul>
+        <Place symbols={["web/next.config.ts"]} path="web/next.config.ts" repo="o/trusty" />
+        <Place symbols={["answer"]} path="src/a.js" repo="o/lablens" />
+      </ul>,
     );
-    expect(screen.getByText("held")).toBeTruthy();
-    expect([percent(3, 4), percent(5, 4), percent(-1, 4), percent(1, 0)]).toEqual([75, 100, 0, 0]);
+    expect(screen.getByText("next.config.ts")).toBeTruthy();
+    expect(screen.getByText("web")).toBeTruthy();
+    expect(screen.getByText("answer")).toBeTruthy();
+    expect(screen.getByText("src/a.js")).toBeTruthy();
   });
 });

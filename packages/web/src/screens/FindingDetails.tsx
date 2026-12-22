@@ -15,7 +15,7 @@ import { type ReactNode, useCallback } from "react";
 import { useAction } from "../action.ts";
 import { ApiFailure, api, errorText } from "../api.ts";
 import { useResource } from "../live.tsx";
-import { AGENT_NAMES, Badge, Button, Code, ConfidenceMark, Facts, Link, Loaded, PrLink, Section, Time, momentOf } from "../ui.tsx";
+import { AGENT_NAMES, Badge, Button, Code, ConfidenceMark, Facts, Fold, Loaded, PrLink, Section, Time, Verdict, momentOf, plain, readable, sentence, shortRepo } from "../ui.tsx";
 
 const TYPE_WORDS: Record<FindingType, string> = {
   "unused-file": "Unused file",
@@ -26,13 +26,28 @@ const TYPE_WORDS: Record<FindingType, string> = {
   "abandoned-flag": "Abandoned feature flag",
 };
 
-const STATUS_WORDS: Record<FindingRow["status"], string> = {
-  kept: "Kept: it is in use",
-  dead: "May be dead",
-  candidate: "No verdict yet",
+/** Where a change stands, in words. */
+const STATE_WORDS: Record<UnitRow["state"], string> = {
+  queued: "Waiting its turn",
+  working: "Being worked on",
+  "parked-approval": "Waiting for your decision",
+  "parked-blocked": "Blocked",
+  done: "Done",
+};
+
+const OUTCOME_WORDS: Record<NonNullable<UnitRow["outcome"]>, string> = {
+  "pr-opened": "a pull request was opened",
+  kept: "the code was kept",
+  rejected: "you kept the code",
+  "validation-failed": "the checks got worse",
+  "audit-refused": "the Auditor refused it",
+  "patch-refused": "the patch was not accepted",
+  blocked: "it was blocked",
+  error: "something went wrong",
 };
 
 const DECISION_WORDS: Record<Decision, string> = { approved: "approved", rejected: "kept" };
+const DECIDED: Record<Decision, string> = { approved: "Approved", rejected: "Kept" };
 
 /** A second decision is refused. The page then says which one counts. */
 function decisionError(error: unknown): string {
@@ -49,16 +64,19 @@ function DecisionPanel({ detail, onDecided }: Readonly<{ detail: FindingDetail; 
   const decide = (decision: Decision) => void run(() => api.decide(unit.key, decision), onDecided);
   const checks = unit.patch ? checksText(unit.validation?.ok ?? null) : "There is no patch yet. The crew makes one after you approve.";
   return (
-    <section aria-label="Your decision" className="mt-8 flex flex-wrap items-center gap-6 rounded-lg bg-soft px-6 py-5">
-      <div className="grow">
-        <p className="text-lg font-semibold">Remove this code?</p>
-        <p>{checks} Approving lets the crew open a draft pull request. Nothing is merged.</p>
+    <section
+      aria-label="Your decision"
+      className={`panel mt-8 flex flex-wrap items-center gap-x-6 gap-y-4 px-5 py-4 sm:px-6 ${detail.needsDecision ? "sticky top-3 z-10 shadow-raised" : ""}`}
+    >
+      <div className="min-w-0 grow basis-80">
+        <p className="font-semibold">{detail.needsDecision ? "Remove this code?" : "Your decision"}</p>
+        <p className="text-sm text-muted">{checks} Approving lets the crew open a draft pull request. Nothing is merged.</p>
         <p aria-live="polite" className={`mt-1 text-sm font-medium ${outcome?.ok === false ? "text-critical-ink" : "text-success-ink"}`}>
           {outcome && (outcome.ok ? outcome.text : `Not stored: ${outcome.text}`)}
         </p>
       </div>
       {detail.needsDecision && (
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           <Button onClick={() => decide("rejected")} disabled={busy}>
             Keep this code
           </Button>
@@ -72,18 +90,22 @@ function DecisionPanel({ detail, onDecided }: Readonly<{ detail: FindingDetail; 
 }
 
 /** How many references show before the rest fold away. */
-const SHOWN_REFS = 5;
+const SHOWN_REFS = 3;
 const isInstalled = ({ path }: Ref) => path.split("/").includes("node_modules");
 
 function RefList({ refs }: Readonly<{ refs: Ref[] }>) {
   return (
-    <ul className="space-y-1">
+    <ul className="space-y-1.5">
       {refs.map((ref) => (
-        <li key={`${ref.path}:${ref.line}:${ref.text}`} className="min-w-0 [overflow-wrap:anywhere]">
-          <Code>
-            {ref.path}:{ref.line}
-          </Code>{" "}
-          <span className="font-mono text-sm text-muted">{ref.text}</span>
+        <li key={`${ref.path}:${ref.line}:${ref.text}`} className="min-w-0">
+          <span className="block [overflow-wrap:anywhere]">
+            <Code>
+              {ref.path}:{ref.line}
+            </Code>
+          </span>
+          <span className="caption block truncate font-mono" title={ref.text}>
+            {ref.text.trim()}
+          </span>
         </li>
       ))}
     </ul>
@@ -92,10 +114,9 @@ function RefList({ refs }: Readonly<{ refs: Ref[] }>) {
 
 function Folded({ summary, children }: Readonly<{ summary: string; children: ReactNode }>) {
   return (
-    <details className="mt-2">
-      <summary className="caption cursor-pointer text-sm transition hover:text-ink">{summary}</summary>
-      <div className="mt-2">{children}</div>
-    </details>
+    <Fold summary={summary} className="mt-1">
+      {children}
+    </Fold>
   );
 }
 
@@ -106,14 +127,14 @@ function Refs({ refs, none }: Readonly<{ refs: Ref[]; none: string }>) {
   const installed = refs.filter(isInstalled);
   return (
     <>
-      {own.length === 0 ? <p className="caption text-sm">None in the repository's own files</p> : <RefList refs={own.slice(0, SHOWN_REFS)} />}
+      {own.length === 0 ? <p className="caption">None in the repository's own files</p> : <RefList refs={own.slice(0, SHOWN_REFS)} />}
       {own.length > SHOWN_REFS && (
-        <Folded summary={`Show ${own.length - SHOWN_REFS} more in its own files`}>
+        <Folded summary={`Show ${own.length - SHOWN_REFS} more`}>
           <RefList refs={own.slice(SHOWN_REFS)} />
         </Folded>
       )}
       {installed.length > 0 && (
-        <Folded summary={`${installed.length} ${installed.length === 1 ? "match" : "matches"} inside installed packages (node_modules)`}>
+        <Folded summary={`${installed.length} in installed packages`}>
           <RefList refs={installed} />
         </Folded>
       )}
@@ -148,15 +169,15 @@ function Opinion({ finding }: Readonly<{ finding: FindingRow }>) {
   if (!opinion) return <p>The Investigator has not given an opinion.</p>;
   return (
     <>
-      <p>{opinion.summary}</p>
+      <p>{plain(opinion.summary)}</p>
       {opinion.objections.length > 0 && (
-        <ul className="mt-2 list-disc pl-5">
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-muted">
           {opinion.objections.map((objection) => (
-            <li key={objection}>{objection}</li>
+            <li key={objection}>{plain(objection)}</li>
           ))}
         </ul>
       )}
-      {opinion.cap && <p className="mt-2">It lowered the confidence to at most {opinion.cap}.</p>}
+      {opinion.cap && <p className="caption mt-2">It lowered the confidence to at most {opinion.cap}.</p>}
     </>
   );
 }
@@ -176,10 +197,10 @@ function Checks({ unit }: Readonly<{ unit: UnitRow }>) {
     <>
       <table className="w-full text-left">
         <thead>
-          <tr className="label border-b border-line text-muted">
-            <th className="py-2">Check</th>
-            <th>Before</th>
-            <th>After</th>
+          <tr className="caption border-b border-line">
+            <th className="py-2 font-normal">Check</th>
+            <th className="font-normal">Before</th>
+            <th className="font-normal">After</th>
           </tr>
         </thead>
         <tbody>
@@ -231,7 +252,7 @@ function Change({ unit }: Readonly<{ unit: UnitRow }>) {
     <>
       {patch ? (
         <>
-          <p className="mb-2 text-muted">
+          <p className="mb-2 text-sm text-muted">
             {count(patch.removed, "line")} removed, {patch.added} added, in {count(patch.files.length, "file")}. Branch{" "}
             <Code>{patch.branch}</Code>.
           </p>
@@ -240,10 +261,10 @@ function Change({ unit }: Readonly<{ unit: UnitRow }>) {
       ) : (
         <p>There is no patch yet.</p>
       )}
-      <h3 className="mt-5 mb-1">Auditor</h3>
+      <h3 className="mt-6 mb-1">Auditor</h3>
       {audit ? (
         <p>
-          {audit.approved ? "Approved" : "Refused"}. {audit.reasons.join(" ")}
+          {audit.approved ? "Approved" : "Refused"}. {audit.reasons.map(plain).join(" ")}
         </p>
       ) : (
         <p>Not audited yet.</p>
@@ -256,13 +277,16 @@ const LATEST = 3;
 
 function EventList({ events }: Readonly<{ events: FindingDetail["history"] }>) {
   return (
-    <ol>
+    <ol className="border-t border-line">
       {events.map((event) => (
-        <li key={event.id} className="grid grid-cols-[5.5rem_1fr] gap-x-4 border-b border-line py-2 text-sm">
-          <Time iso={event.ts} withSeconds />
-          <span>
-            <span className="label mr-2">{AGENT_NAMES[event.agent]}</span>
-            {event.message}
+        <li key={event.id} className="border-b border-line py-3 text-sm">
+          <span className="caption flex gap-2">
+            <Time iso={event.ts} withSeconds />
+            <span>·</span>
+            <span>{AGENT_NAMES[event.agent]}</span>
+          </span>
+          <span className="mt-0.5 line-clamp-3 [overflow-wrap:anywhere]" title={event.message}>
+            {readable(event.message)}
           </span>
         </li>
       ))}
@@ -279,10 +303,9 @@ function History({ events }: Readonly<{ events: FindingDetail["history"] }>) {
     <>
       <EventList events={newest.slice(0, LATEST)} />
       {rest.length > 0 && (
-        <details className="mt-2">
-          <summary className="py-2 text-sm font-semibold text-accent-strong">Show {rest.length} earlier</summary>
+        <Fold summary={`Show ${rest.length} earlier`} className="mt-2">
           <EventList events={rest} />
-        </details>
+        </Fold>
       )}
     </>
   );
@@ -292,52 +315,53 @@ function Standing({ detail }: Readonly<{ detail: FindingDetail }>) {
   const { unit, decision, pr } = detail;
   if (!unit) return <p>This finding has no change yet.</p>;
   const rows: [string, ReactNode][] = [
-    ["State", unit.outcome ? `${unit.state}, ${unit.outcome}` : unit.state],
-    ["Reason", unit.reason ?? "None stored"],
-    ["Your decision", decision ? `${DECISION_WORDS[decision.decision]} on ${momentOf(decision.decidedAt)}` : "None"],
+    ["State", unit.outcome ? `${STATE_WORDS[unit.state]}: ${OUTCOME_WORDS[unit.outcome]}` : STATE_WORDS[unit.state]],
+    ["Reason", unit.reason ? sentence(plain(unit.reason)) : "None stored"],
+    ["Your decision", decision ? `${DECIDED[decision.decision]} on ${momentOf(decision.decidedAt)}` : "None"],
     ["Pull request", pr ? <PrLink key="pr" number={pr.number} url={pr.url} /> : "None"],
   ];
-  if (pr) rows.push(["SonarQube and state", prState(pr)]);
+  if (pr) rows.push(["Its state", prState(pr)]);
   return <Facts rows={rows} />;
 }
 
 function Body({ detail, reload }: Readonly<{ detail: FindingDetail; reload: () => void }>) {
   const { finding, unit, history } = detail;
+  const where = finding.line === undefined ? finding.path : `${finding.path}:${finding.line}`;
   return (
     <>
-      <nav aria-label="Breadcrumb" className="caption">
-        <Link href="/">Command Centre</Link> / <span className="font-mono">{finding.repo}</span> / <span className="font-mono">{finding.path}</span>
-      </nav>
-      <h1 className="mt-2 font-mono font-medium tracking-tight">{finding.symbol}</h1>
-      <p className="mt-3 flex flex-wrap items-center gap-2">
-        <Badge>{TYPE_WORDS[finding.type]}</Badge>
+      <h1 className="font-mono font-medium tracking-tight">{finding.symbol}</h1>
+      <p className="caption mt-1 [overflow-wrap:anywhere]" title={finding.repo}>
+        <span className="font-mono">{where}</span> · {shortRepo(finding.repo)}
+      </p>
+      <p className="mt-4 flex flex-wrap items-center gap-2">
+        <Verdict status={finding.status} />
         <ConfidenceMark confidence={finding.confidence} />
-        <Badge tone={finding.status === "kept" ? "success" : "warning"}>{STATUS_WORDS[finding.status]}</Badge>
+        <Badge>{TYPE_WORDS[finding.type]}</Badge>
       </p>
       {(detail.needsDecision || detail.decision) && <DecisionPanel detail={detail} onDecided={reload} />}
-      <div className="mt-10 grid items-start gap-x-12 gap-y-10 lg:grid-cols-2">
-        <div className="space-y-10">
+      <div className="mt-12 grid items-start gap-x-12 gap-y-12 lg:grid-cols-2">
+        <div className="space-y-12">
           <Section title="Why it was flagged">
-            <p>{finding.detail}</p>
+            <p>{sentence(plain(finding.detail))}</p>
             {finding.reasons.length > 0 && (
-              <ul className="mt-2 list-disc pl-5">
+              <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-muted [overflow-wrap:anywhere]">
                 {finding.reasons.map((reason) => (
-                  <li key={reason}>{reason}</li>
+                  <li key={reason}>{sentence(plain(reason))}</li>
                 ))}
               </ul>
             )}
           </Section>
-          <Section title="Evidence">
-            <Evidence finding={finding} report={finding.report} />
-          </Section>
           <Section title="The Investigator's opinion">
             <Opinion finding={finding} />
           </Section>
+          <Section title="Evidence">
+            <Evidence finding={finding} report={finding.report} />
+          </Section>
+        </div>
+        <div className="space-y-12">
           <Section title="Where it stands">
             <Standing detail={detail} />
           </Section>
-        </div>
-        <div className="space-y-10">
           {unit && (
             <>
               <Section title="Proposed change">
@@ -348,7 +372,7 @@ function Body({ detail, reload }: Readonly<{ detail: FindingDetail; reload: () =
               </Section>
             </>
           )}
-          <Section title={`History: ${history.length}`}>
+          <Section title="History" count={history.length}>
             <History events={history} />
           </Section>
         </div>

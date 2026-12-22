@@ -250,155 +250,212 @@ export function Facts({ rows }: Readonly<{ rows: [string, ReactNode][] }>) {
   );
 }
 
-/** A figure with its name above and a short note beside it, set in a row of figures split by thin lines. */
-export function Metric({ value, label, tone = "neutral", hint }: Readonly<{ value: ReactNode; label: string; tone?: Tone; hint?: ReactNode }>) {
-  return (
-    <div className="h-full py-1">
-      <p className="text-[0.9375rem]">{label}</p>
-      <p className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <span className="display text-[2rem] leading-none">{value}</span>
-        {hint && <span className={`text-sm ${TEXT_TONES[tone]}`}>{hint}</span>}
-      </p>
-    </div>
-  );
-}
-
 /** A share from 0 to 1 as a whole percentage; nothing to share is 0. */
 export function percent(part: number, whole: number): number {
   if (whole <= 0) return 0;
   return Math.round(Math.min(1, Math.max(0, part / whole)) * 100);
 }
 
-export interface Part {
-  value: number;
-  label: string;
-  tone: Tone;
-}
-
-const BAR_TONES: Record<Tone, string> = {
-  neutral: "bg-soft",
+const METER_FILLS: Record<Tone, string> = {
+  neutral: "bg-line-strong",
   info: "bg-ink",
   success: "bg-success",
   warning: "bg-warning",
   critical: "bg-critical",
 };
 
-/** One bar split into parts by size, with a key under it. The key carries the numbers; the bar only shows them. */
-export function PartsBar({ parts, label }: Readonly<{ parts: Part[]; label: string }>) {
-  const total = parts.reduce((sum, { value }) => sum + value, 0);
+/** How much of a budget is spent: the words say it, the bar repeats it. Amber from 75% spent, red from 95%. */
+export function Meter({ label, used, cap, unit }: Readonly<{ label: string; used: number; cap: number; unit: string }>) {
+  const spent = percent(used, cap);
+  const left = Math.max(0, cap - used);
+  let tone: Tone = "neutral";
+  if (cap > 0 && spent >= 95) tone = "critical";
+  else if (cap > 0 && spent >= 75) tone = "warning";
   return (
-    <figure>
-      <div aria-hidden="true" className="flex h-12 w-full gap-1 overflow-hidden rounded-lg bg-soft">
-        {total > 0 &&
-          parts
-            .filter(({ value }) => value > 0)
-            .map((part) => <span key={part.label} className={`h-full first:rounded-l-lg last:rounded-r-lg ${BAR_TONES[part.tone]}`} style={{ width: `${(part.value / total) * 100}%` }} />)}
+    <div>
+      <p className="flex items-baseline justify-between gap-3 text-sm">
+        <span className="font-medium">{label}</span>
+        <span className={TEXT_TONES[tone === "neutral" ? "info" : tone]}>
+          {cap > 0 ? `${left} ${unit} left` : "No budget"}
+        </span>
+      </p>
+      <div
+        role="meter"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={cap}
+        aria-valuenow={used}
+        aria-valuetext={`${used} of ${cap} used`}
+        className="mt-2 h-2 overflow-hidden rounded-full bg-sheet"
+      >
+        <span className={`block h-full rounded-full ${METER_FILLS[tone]}`} style={{ width: `${spent}%` }} />
       </div>
-      <figcaption className="caption mt-3 flex flex-wrap gap-x-5 gap-y-1">
-        <span className="sr-only">{label}: </span>
-        {parts.map((part) => (
-          <span key={part.label} className="inline-flex items-center gap-2">
-            <span aria-hidden="true" className={`size-2.5 rounded-sm ${part.tone === "neutral" ? "bg-line-strong" : BAR_TONES[part.tone]}`} />
-            <span>
-              <span className="font-semibold text-ink">{part.value}</span> {part.label}
-            </span>
-          </span>
-        ))}
-      </figcaption>
-    </figure>
+      <p className="caption mt-1.5">
+        {used} of {cap} used
+      </p>
+    </div>
   );
 }
 
-
-export interface Cell {
-  label: string;
-  /** A share in whole percent, or null when there is nothing to share yet. */
-  value: number | null;
-}
-
-const R = 50;
-const D = 92;
-const SIZE = 300;
-
-function point(angle: number, radius: number): { x: number; y: number } {
-  const turn = (angle * Math.PI) / 180;
-  return { x: radius * Math.cos(turn), y: radius * Math.sin(turn) };
-}
-
-function hexagon(cx: number, cy: number): string {
-  const corners = [0, 60, 120, 180, 240, 300].map((angle) => point(angle, R)).map(({ x, y }) => `${(cx + x).toFixed(1)},${(cy + y).toFixed(1)}`);
-  return `M${corners.join("L")}Z`;
-}
-
-function blobTone(value: number | null): string {
-  if (value === null) return "fill-line-strong";
-  if (value >= 70) return "fill-success";
-  if (value >= 40) return "fill-warning";
-  return "fill-critical";
-}
-
-/** Where the cell at this place sits, from the top and then clockwise. */
-function place(index: number): { x: number; y: number } {
-  return point(-90 + index * 60, D);
-}
-
-const SPOKES = [-60, 0, 60, 120, 180, 240].map((angle) => ({ angle, ...point(angle, D * 1.05) }));
-
 /**
- * Six shares in a ring of frosted hexagons over a blurred glow: green where a share is high, amber in the middle, red where it
- * is low. The numbers are a list, read in order; the drawing behind them repeats them.
+ * The one set of words and colours for where a finding stands, used on every screen. Amber asks for a look, green is settled
+ * or ready, grey is not decided yet.
  */
-export function Honeycomb({ cells, label }: Readonly<{ cells: Cell[]; label: string }>) {
-  const ring = cells.slice(0, 6).map((cell, index) => ({ ...cell, ...place(index) }));
+export const VERDICTS: Record<"candidate" | "dead" | "kept", { words: string; tone: Tone }> = {
+  candidate: { words: "Not checked yet", tone: "neutral" },
+  dead: { words: "May be unused", tone: "warning" },
+  kept: { words: "In use", tone: "success" },
+};
+
+export function Verdict({ status }: Readonly<{ status: keyof typeof VERDICTS }>) {
+  const { words, tone } = VERDICTS[status];
   return (
-    <figure className="relative mx-auto aspect-square w-full max-w-[21rem]">
-      <svg aria-hidden="true" viewBox={`${-SIZE / 2} ${-SIZE / 2} ${SIZE} ${SIZE}`} className="absolute inset-0 size-full overflow-visible">
-        <defs>
-          <filter id="honeycomb-blur" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="15" />
-          </filter>
-        </defs>
-        <g opacity="0.72" className="fill-soft stroke-soft" strokeWidth="12" strokeLinejoin="round">
-          {ring.map((cell) => (
-            <path key={cell.label} d={hexagon(cell.x, cell.y)} />
-          ))}
-        </g>
-        <g filter="url(#honeycomb-blur)" opacity="0.8">
-          <circle r="30" className="fill-warning" />
-          {ring.map((cell) => (
-            <circle key={cell.label} cx={cell.x * 0.72} cy={cell.y * 0.72} r={14 + (cell.value ?? 0) * 0.26} className={blobTone(cell.value)} />
-          ))}
-        </g>
-        <g opacity="0.45" className="fill-soft stroke-soft" strokeWidth="12" strokeLinejoin="round">
-          {ring.map((cell) => (
-            <path key={cell.label} d={hexagon(cell.x, cell.y)} />
-          ))}
-        </g>
-        <g className="stroke-sheet" strokeWidth="2.5">
-          {SPOKES.map(({ angle, x, y }) => (
-            <line key={angle} x1="0" y1="0" x2={x.toFixed(1)} y2={y.toFixed(1)} />
-          ))}
-        </g>
-        <circle r="23" className="fill-sheet" />
-        <g className="fill-none stroke-ink" strokeWidth="2.6" strokeLinecap="round">
-          <circle cx="-3" cy="-3" r="8" />
-          <path d="M3 3l7 7" />
-        </g>
-      </svg>
-      <figcaption className="sr-only">{label}</figcaption>
-      <ul className="absolute inset-0">
-        {ring.map((cell) => (
-          <li
-            key={cell.label}
-            className="absolute flex w-[28%] -translate-x-1/2 -translate-y-1/2 flex-col items-center text-center leading-tight"
-            style={{ left: `${50 + (cell.x / SIZE) * 100}%`, top: `${50 + (cell.y / SIZE) * 100}%` }}
-          >
-            <span className="text-base font-semibold sm:text-lg">{cell.value === null ? "–" : `${cell.value}%`}</span>
-            <span className="text-[0.6875rem] text-muted sm:text-xs">{cell.label}</span>
+    <Badge tone={tone} dot>
+      {words}
+    </Badge>
+  );
+}
+
+export interface Stage {
+  label: string;
+  value: number;
+  help: ReactNode;
+  tone: Tone;
+  /** Draws the eye: the one stage that asks for a person. */
+  urgent?: boolean;
+  action?: ReactNode;
+}
+
+/** The same five steps on every screen, left to right: flagged, in use, may be unused, needs you, pull requests. */
+export function Stages({ stages, label, note }: Readonly<{ stages: Stage[]; label: string; note?: ReactNode }>) {
+  return (
+    <section aria-label={label}>
+      <ol className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {stages.map((stage) => (
+          <li key={stage.label} className={`panel flex flex-col p-5 last:odd:col-span-2 lg:last:odd:col-span-1 ${stage.urgent ? "ring-1 ring-warning/70" : ""}`}>
+            <p className="flex items-center gap-2 text-sm">
+              <Dot tone={stage.tone} />
+              {stage.label}
+            </p>
+            <p className="stat mt-3">{stage.value}</p>
+            <p className="caption mt-2">{stage.help}</p>
+            {stage.action && <div className="mt-auto pt-4">{stage.action}</div>}
           </li>
         ))}
-      </ul>
-    </figure>
+      </ol>
+      {note && <div className="caption mt-3">{note}</div>}
+    </section>
+  );
+}
+
+/** Reasons come from tools and the model, and often carry Markdown backticks. */
+export function plain(text: string): string {
+  return text.replace(/`+/g, "").trim();
+}
+
+/** Ends with a full stop, so that the next sentence does not run on from it. */
+export function sentence(text: string): string {
+  return text === "" || /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
+/** A log line for people: step names such as await_approval lose their underscores, and backticks go. */
+export function readable(text: string): string {
+  return plain(text).replace(/(?<![\w/.-])[a-z]+_[a-z_]+(?![\w/.-])/g, (word) => word.replaceAll("_", " "));
+}
+
+/** The repository's name without its owner, which every row would repeat. */
+export function shortRepo(repo: string): string {
+  return repo.slice(repo.indexOf("/") + 1);
+}
+
+function fileName(path: string): string {
+  return path.split("/").pop() ?? path;
+}
+
+/**
+ * What a row is about, in one shape on every screen: a tile with the file's kind, the code's name, and where it lives. When
+ * the finding is the whole file, the name is the file's and the path is not said twice.
+ */
+export function Place({ symbols, path, repo }: Readonly<{ symbols: string[]; path: string | null; repo: string }>) {
+  const file = path ?? "";
+  const names = symbols.filter((symbol) => symbol !== "" && symbol !== file && symbol !== fileName(file));
+  const title = names.length > 0 ? names.join(", ") : fileName(file) || shortRepo(repo);
+  const where = names.length > 0 ? file : file.slice(0, Math.max(0, file.length - fileName(file).length)).replace(/\/$/, "");
+  return (
+    <span className="flex min-w-0 items-center gap-4">
+      <FileTile path={file} />
+      <span className="min-w-0">
+        <span className="block truncate font-medium" title={title}>
+          {title}
+        </span>
+        <span className="caption block truncate" title={`${file} in ${repo}`}>
+          {where && <span className="font-mono">{where}</span>}
+          {where ? " · " : ""}
+          {shortRepo(repo)}
+        </span>
+      </span>
+    </span>
+  );
+}
+
+/**
+ * One row of a list: the place on the left; marks such as a verdict and an action on the right; more under it, lined up with
+ * the name. Phones keep the action and drop the marks.
+ */
+export function Row({ place, marks, action, children }: Readonly<{ place: ReactNode; marks?: ReactNode; action?: ReactNode; children?: ReactNode }>) {
+  return (
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 py-3.5">
+      {place}
+      <span className="flex items-center gap-3">
+        {marks && <span className="hidden items-center gap-3 sm:flex">{marks}</span>}
+        {action}
+      </span>
+      {children && <div className="col-span-2 min-w-0 pl-14 text-sm">{children}</div>}
+    </li>
+  );
+}
+
+/** Rows split by hairlines. */
+export function Rows({ children, label }: Readonly<{ children: ReactNode; label?: string }>) {
+  return (
+    <ul aria-label={label} className="divide-y divide-line border-y border-line">
+      {children}
+    </ul>
+  );
+}
+
+const MORE = "inline-flex h-9 items-center gap-1.5 rounded-full text-sm font-medium text-muted transition hover:text-ink";
+
+function Chevron({ open = false }: Readonly<{ open?: boolean }>) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-4 transition-transform ${open ? "rotate-180" : ""}`}>
+      <path d="M4 6l4 4 4-4" className="fill-none stroke-current" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** The one way to show more of a list that the page loads or holds. */
+export function More({ children, onClick, open = false }: Readonly<{ children: ReactNode; onClick: () => void; open?: boolean }>) {
+  return (
+    <button type="button" onClick={onClick} className={`${MORE} mt-2`}>
+      {children}
+      <Chevron open={open} />
+    </button>
+  );
+}
+
+/** The same control, for text that is already on the page and folded away. */
+export function Fold({ summary, children, className = "" }: Readonly<{ summary: ReactNode; children: ReactNode; className?: string }>) {
+  return (
+    <details className={`group ${className}`}>
+      <summary className={`${MORE} list-none [&::-webkit-details-marker]:hidden`}>
+        {summary}
+        <span className="transition-transform group-open:rotate-180">
+          <Chevron />
+        </span>
+      </summary>
+      <div className="mt-1">{children}</div>
+    </details>
   );
 }
 
@@ -410,14 +467,14 @@ export function Segmented<Value extends string>({
   onChange,
 }: Readonly<{ label: string; options: { value: Value; label: string }[]; value: Value; onChange: (value: Value) => void }>) {
   return (
-    <div role="group" aria-label={label} className="inline-flex rounded-full border border-line p-1">
+    <div role="group" aria-label={label} className="inline-flex h-9 items-center rounded-full border border-line p-0.5">
       {options.map((option) => (
         <button
           key={option.value}
           type="button"
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
-          className={`rounded-full px-4 py-1.5 text-sm transition ${option.value === value ? "bg-ink text-on-ink" : "text-muted hover:text-ink"}`}
+          className={`h-full rounded-full px-4 text-sm transition ${option.value === value ? "bg-ink text-on-ink" : "text-muted hover:text-ink"}`}
         >
           {option.label}
         </button>
@@ -427,7 +484,7 @@ export function Segmented<Value extends string>({
 }
 
 const BUTTON =
-  "inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium whitespace-nowrap transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex h-9 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium whitespace-nowrap transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40";
 
 const BUTTON_LOOKS = {
   primary: "bg-ink text-on-ink enabled:hover:bg-accent-strong",
@@ -459,7 +516,7 @@ export function ActionLink({ href, children }: Readonly<{ href: string; children
   return (
     <Link
       href={href}
-      className="inline-flex h-8 items-center rounded-full border border-line-strong px-3.5 text-sm font-medium text-ink no-underline transition hover:border-ink"
+      className="inline-flex h-9 items-center rounded-full border border-line-strong px-4 text-sm font-medium text-ink no-underline transition hover:border-ink"
     >
       {children}
     </Link>
