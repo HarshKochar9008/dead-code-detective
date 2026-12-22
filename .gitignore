@@ -6,7 +6,8 @@ dist
 !.env.example
 repos.json
 data/
-runs/
+runs/*
+!runs/2026-12-18T19-59-37-142Z-13/
 data-fakes/
 runs-fakes/
 coverage/
