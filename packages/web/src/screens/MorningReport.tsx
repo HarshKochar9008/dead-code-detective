@@ -75,7 +75,7 @@ function firstReviewHref(decisions: OpenDecision[]): string | null {
 
 function DecisionItem({ decision }: Readonly<{ decision: OpenDecision }>) {
   const first = decision.findingKeys[0];
-  const reasons = decision.reasons.map(plain).filter((reason) => reason !== "");
+  const reasons = [...new Set(decision.reasons.map(plain).filter((reason) => reason !== ""))];
   return (
     <Row
       place={<Place {...decision} />}
@@ -316,7 +316,7 @@ function Pipeline({ report }: Readonly<{ report: Report }>) {
         </Link>
       ),
     },
-    { label: "PRs ready", value: counts.readyPrs, help: "Ready to merge on GitHub", tone: "success" },
+    { label: "PRs ready", value: counts.readyPrs, help: "Ready for your review on GitHub", tone: "success" },
   ];
   const { tested, passed, failed } = night.patches;
   const dropped = failed === 1 ? "was" : "were";

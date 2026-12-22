@@ -172,7 +172,7 @@ function Opinion({ finding }: Readonly<{ finding: FindingRow }>) {
       <p>{plain(opinion.summary)}</p>
       {opinion.objections.length > 0 && (
         <ul className="mt-2 list-disc space-y-1 pl-5 text-muted">
-          {opinion.objections.map((objection) => (
+          {[...new Set(opinion.objections)].map((objection) => (
             <li key={objection}>{plain(objection)}</li>
           ))}
         </ul>
@@ -345,7 +345,7 @@ function Body({ detail, reload }: Readonly<{ detail: FindingDetail; reload: () =
             <p>{sentence(plain(finding.detail))}</p>
             {finding.reasons.length > 0 && (
               <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-muted [overflow-wrap:anywhere]">
-                {finding.reasons.map((reason) => (
+                {[...new Set(finding.reasons)].map((reason) => (
                   <li key={reason}>{sentence(plain(reason))}</li>
                 ))}
               </ul>
