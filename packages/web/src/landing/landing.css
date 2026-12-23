@@ -1,0 +1,85 @@
+/*
+ * The front door's own colours, in a light and a dark set; the theme toggle switches between them. Amber is the one thing
+ * to press and the owl's noughts in both. Text shades read at 4.5:1 or better on their backgrounds.
+ */
+.landing {
+  --l-bg: #f7f5ef;
+  --l-raise: #ffffff;
+  --l-band: #efebe1;
+  --l-line: #ddd7c9;
+  --l-border: #d9d3c5;
+  --l-text: #121826;
+  --l-soft: #2b3445;
+  --l-muted: #5d6676;
+  --l-grid: #a3abb8;
+  --l-cell: #fbfaf6;
+  --l-cell-hover: #f1eee5;
+  --l-win: #fdf0cf;
+  --l-x: #121826;
+  --l-o: #c98a06;
+  --l-link: #1d4ed8;
+  --l-link-hover: #1e40af;
+  --l-bar: #d8dce3;
+  --l-dead: #c98a06;
+  --l-amber: #f5b82e;
+  --l-amber-hover: #ffc94d;
+  --l-on-amber: #0d1520;
+}
+
+.dark .landing {
+  --l-bg: #0d1520;
+  --l-raise: #152033;
+  --l-band: #111c2b;
+  --l-line: #1d2a3d;
+  --l-border: #22314a;
+  --l-text: #e8edf3;
+  --l-soft: #dde4ec;
+  --l-muted: #8d9bb0;
+  --l-grid: #8a99ad;
+  --l-cell: #0d1520;
+  --l-cell-hover: #15233a;
+  --l-win: #1c2b42;
+  --l-x: #e8edf3;
+  --l-o: #f5b82e;
+  --l-link: #8ab4f8;
+  --l-link-hover: #b3cdfb;
+  --l-bar: #2a3a52;
+  --l-dead: #f5b82e;
+}
+
+/* The owl breathes while it thinks. */
+@keyframes owl-think {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -6px;
+  }
+}
+
+.owl-thinking {
+  animation: owl-think 0.9s ease-in-out infinite;
+}
+
+/* The owl rolls its eyes: each pupil goes once round its iris. */
+@keyframes owl-roll {
+  to {
+    rotate: 360deg;
+  }
+}
+
+.owl-roll {
+  animation: owl-roll 1s ease-in-out;
+}
+
+.owl-thinking .owl-roll {
+  animation-iteration-count: infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .owl-thinking,
+  .owl-roll {
+    animation: none;
+  }
+}

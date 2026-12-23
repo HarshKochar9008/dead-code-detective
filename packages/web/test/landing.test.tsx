@@ -1,12 +1,10 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Scene } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { ENTERED_KEY, Entry } from "../src/Entry.tsx";
-import { addLights } from "../src/landing/OwlScene.tsx";
+import { Owl, PUPIL_REACH, TURN_DEGREES, headPose, lookTowards, pupilPose } from "../src/landing/Owl.tsx";
 import { type Board, EMPTY, cellDirection, outcomeOf, owlMove, place, winnerOf } from "../src/landing/game.ts";
-import { buildOwl, eyeOpening, poseOwl } from "../src/landing/owl.ts";
 import { fakeApi, status } from "./helpers.tsx";
 
 const board = (text: string): Board => [...text].map((char) => (char === "X" || char === "O" ? char : null));
@@ -49,41 +47,41 @@ describe("the game", () => {
 });
 
 describe("the owl", () => {
-  it("is built of parts that its pose moves", () => {
-    const owl = buildOwl();
-    expect(owl.body.children).toContain(owl.head);
-    poseOwl(owl, { seconds: 1, look: { x: 1, y: -1 }, mood: "won", still: false });
-    expect(owl.head.rotation.y).toBeGreaterThan(0);
-    expect(owl.head.rotation.x).toBeLessThan(0);
-    for (let frame = 0; frame < 60; frame += 1) poseOwl(owl, { seconds: 1, look: { x: 0, y: 0 }, mood: "lost", still: true });
-    expect(owl.head.rotation.x).toBeCloseTo(0.35, 1);
-    expect(owl.body.position.y).toBe(0);
-    expect(owl.eyes.map((eye) => eye.scale.y)).toEqual([0.45, 0.45]);
-    poseOwl(owl, { seconds: 2, look: { x: 0, y: 0 }, mood: "thinking", still: false });
-    expect(owl.eyes[0]?.scale.y).toBe(1);
+  it("looks further to the side the further the pointer is, and never past it", () => {
+    expect(lookTowards(0, 0)).toEqual({ x: 0, y: 0 });
+    expect(lookTowards(260, -260)).toEqual({ x: 0.5, y: -0.5 });
+    expect(lookTowards(1e9, 0).x).toBeLessThan(1);
+    expect(pupilPose({ x: 1, y: -0.5 })).toEqual({ x: PUPIL_REACH, y: -PUPIL_REACH / 2 });
   });
 
-  it("blinks now and then", () => {
-    expect(eyeOpening(1)).toBe(1);
-    expect(eyeOpening(3.7 + 0.07)).toBeLessThan(0.2);
+  it("turns its head towards what it looks at, grows when it wins and slumps when it loses", () => {
+    expect(headPose("idle", { x: 0.5, y: 0 })).toBe(`translateX(2.0px) rotate(${(TURN_DEGREES / 2).toFixed(1)}deg)`);
+    expect(headPose("won", { x: 0, y: 0 })).toContain("scale(1.08)");
+    expect(headPose("lost", { x: 1, y: 1 })).toContain("rotate(-10deg)");
   });
 
-  it("is lit from the front", () => {
-    const scene = new Scene();
-    addLights(scene);
-    expect(scene.children).toHaveLength(2);
+  it("follows the pointer, and says how it is", async () => {
+    render(<Owl mood="idle" focus={null} />);
+    const owl = screen.getByRole("img", { name: "The night owl" });
+    const before = owl.style.transform;
+    fireEvent.pointerMove(globalThis as unknown as Window, { clientX: 2000, clientY: 0 });
+    await waitFor(() => expect(owl.style.transform).not.toBe(before));
+    render(<Owl mood="lost" focus={4} />);
+    expect(screen.getByRole("img", { name: "The night owl, beaten" })).toBeTruthy();
   });
 });
 
 describe("the front door", () => {
-  it("lets a draw in, and remembers it for the tab", async () => {
+  it("plays a game to a draw, then lets you in and remembers it for the tab", async () => {
     vi.spyOn(Math, "random").mockReturnValue(0);
     sessionStorage.clear();
     fakeApi({ "GET /api/status": status() });
     render(<Entry />);
     const user = userEvent.setup();
-    expect(screen.getByRole("heading", { level: 1, name: "Dead code detective" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Enter the Command Centre" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("heading", { level: 1, name: "Dead Code Detective" })).toBeTruthy();
+    expect(screen.getByText("Or play a round against the night owl first.")).toBeTruthy();
+    expect(screen.getByText("Pick any square to start.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Switch to the (light|dark) theme$/ })).toBeTruthy();
 
     // The owl's replies with random() at 0 are 4, 1, 6 and 5, which ends in a draw.
     for (const label of [
@@ -98,7 +96,7 @@ describe("the front door", () => {
       await user.click(cell);
       expect(screen.getByRole("button", { name: label.replace("empty", "X") })).toBeTruthy();
     }
-    expect(await screen.findByText("A draw. The owl lets you in.")).toBeTruthy();
+    expect(await screen.findByText("A draw.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Enter the Command Centre" }));
     expect(sessionStorage.getItem(ENTERED_KEY)).toBe("yes");
     expect(await screen.findByRole("link", { name: "Command Centre" })).toBeTruthy();
@@ -117,28 +115,31 @@ describe("the front door", () => {
       await user.click(cell);
     }
     expect(await screen.findByText("The owl wins this one. Play again.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Enter the Command Centre" }).hasAttribute("disabled")).toBe(true);
     await user.click(screen.getByRole("button", { name: "Play again" }));
     expect(screen.getAllByRole("button", { name: /: empty$/ })).toHaveLength(9);
     vi.restoreAllMocks();
   });
 
-  it("can be skipped, and is not shown again in the same tab", async () => {
+  it("lets you in without playing, and is not shown again in the same tab", async () => {
     sessionStorage.clear();
     fakeApi({ "GET /api/status": status() });
     const { unmount } = render(<Entry />);
-    await userEvent.setup().click(screen.getByRole("button", { name: "Skip to the dashboard" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Enter the Command Centre" }));
     expect(await screen.findByRole("link", { name: "Command Centre" })).toBeTruthy();
     unmount();
     render(<Entry />);
-    expect(screen.queryByText("Skip to the dashboard")).toBeNull();
+    expect(screen.queryByText("Enter the Command Centre")).toBeNull();
   });
 
-  it("says so where the browser has no WebGL", async () => {
+  it("says what the crew promises, and names its six agents and their jobs", () => {
     sessionStorage.clear();
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
     render(<Entry />);
-    expect(await screen.findByText(/The owl needs WebGL/, {}, { timeout: 5_000 })).toBeTruthy();
-    vi.restoreAllMocks();
+    for (const promise of ["Draft pull requests by morning", "Nothing merged without you", "Runs locally"]) {
+      expect(screen.getByRole("heading", { name: promise })).toBeTruthy();
+    }
+    const agents = screen.getByRole("region", { name: "Six agents, one job each" });
+    for (const agent of ["Scout", "Archaeologist", "Investigator", "Cleaner", "Test Engineer", "Auditor"]) {
+      expect(within(agents).getByRole("heading", { name: agent })).toBeTruthy();
+    }
   });
 });
