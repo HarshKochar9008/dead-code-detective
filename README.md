@@ -10,6 +10,12 @@ real repositories, and opened real draft pull requests that Tirion wrote and the
 [dcd-demo-bakery#1](https://github.com/HarshKochar9008/dcd-demo-bakery/pull/1) and
 [#2](https://github.com/HarshKochar9008/dcd-demo-bakery/pull/2). Its Morning Report is a dashboard, a voice note and a Discord post.
 
+**Built with Tirion, runs on Omega.** [Tirion](#built-with), Sonar's coding agent, wrote the crew (its commits say "Built with
+Tirion"), and the Cleaner hands every removal to Tirion (`tirion --prompt`) at night. The six agents run on
+[Omega](https://github.com/future-agi/omega) (`@future-agi/omega-core` and `@future-agi/omega-memory` 1.4.1): each finding is an
+Omega workflow (`packages/crew/src/jobs.ts`, `packages/crew/src/workflows/`) whose steps are saved as they finish, so a crew
+killed mid-step picks up at that step and never repeats finished work (`npm run demo:pull-plug`).
+
 **SonarQube Cloud:** [HarshKochar9008_dead-code-detective](https://sonarcloud.io/project/overview?id=HarshKochar9008_dead-code-detective),
 quality gate passing on `main`.
 
