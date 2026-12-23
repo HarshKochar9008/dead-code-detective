@@ -4,15 +4,18 @@ import {
   EventPage,
   FindingDetail,
   FindingPage,
+  Integrations,
   RepoList,
   Report,
+  SetupCheck,
   Status,
   UnitDetail,
 } from "@dcd/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SHIFT, at, patchOf, validationOf } from "../../crew/test/report-helpers.ts";
 import { commit, investigated, makeUnit, opinion, repo, survey } from "../../crew/test/workflow-helpers.ts";
-import { Bench, other } from "./bench.ts";
+import type { ApiServices } from "../src/index.ts";
+import { Bench, HOST, other } from "./bench.ts";
 
 let bench: Bench;
 
@@ -366,5 +369,63 @@ describe("POST /api/units/:key/decision", () => {
     expect((await bench.post("/api/units/x/decision", { decision: "approved" }, ApiError, 404)).error).toContain("no change");
     expect((await bench.post(url, { decision: "maybe" }, ApiError, 400)).error).toContain("decision");
     expect(bench.store.decision(key)).toBeUndefined();
+  });
+});
+
+describe("the setup check and the integrations", () => {
+  const services = (overrides: Partial<ApiServices> = {}): ApiServices => ({
+    checkSetup: () => Promise.resolve([{ ok: true, text: "git: git version 2.47" }, { ok: false, text: "GITHUB_TOKEN is not set" }]),
+    integrations: () =>
+      Promise.resolve({
+        voice: { on: true, service: "localhost:8880", problem: null },
+        discord: { on: false, problem: null, channel: null, channelProblem: null },
+      }),
+    voiceNote: (id) => Promise.resolve(`runs/${id}/report.mp3`),
+    speak: () => Promise.resolve(new Uint8Array([82, 73, 70, 70])),
+    postToDiscord: () => Promise.resolve(["report.md", "report.mp3"]),
+    ...overrides,
+  });
+
+  it("answers 503 when the API was started without them", async () => {
+    expect((await bench.get("/api/setup", ApiError, 503)).error).toContain("without the setup check");
+    expect((await bench.get("/api/integrations", ApiError, 503)).error).toContain("without the setup check");
+  });
+
+  it("gives every line of the setup check, and what is set up", async () => {
+    await bench.close();
+    bench = new Bench({ services: services() });
+    const check = await bench.get("/api/setup", SetupCheck);
+    expect(check.items.map(({ ok }) => ok)).toEqual([true, false]);
+    expect((await bench.get("/api/integrations", Integrations)).voice.service).toBe("localhost:8880");
+  });
+
+  it("makes the voice note and posts to Discord for a shift that exists, and 404 for another", async () => {
+    await bench.close();
+    bench = new Bench({ services: services() });
+    expect((await bench.post(`/api/shifts/${SHIFT}/voice-note`, {}, Accepted)).message).toContain(`runs/${SHIFT}/report.mp3`);
+    expect((await bench.post(`/api/shifts/${SHIFT}/discord`, {}, Accepted)).message).toContain("report.md and report.mp3");
+    expect((await bench.post("/api/shifts/nothing/discord", {}, ApiError, 404)).error).toContain("no shift");
+  });
+
+  it("reads a sentence of a shift's report aloud as a WAV, says why it cannot, and 404 for another shift", async () => {
+    await bench.close();
+    const asked: [string, number][] = [];
+    bench = new Bench({ services: services({ speak: (id, line) => (asked.push([id, line]), Promise.resolve(new Uint8Array([82, 73, 70, 70]))) }) });
+    const sound = await bench.api.inject({ url: `/api/shifts/${SHIFT}/voice?line=2`, headers: { host: HOST } });
+    expect(sound.statusCode).toBe(200);
+    expect(sound.headers["content-type"]).toBe("audio/wav");
+    expect(sound.body).toBe("RIFF");
+    expect(asked).toEqual([[SHIFT, 2]]);
+    expect((await bench.get("/api/shifts/nothing/voice?line=0", ApiError, 404)).error).toContain("no shift");
+    for (const query of ["", "?line=-1", "?line=1.5", "?line=one"]) await bench.get(`/api/shifts/${SHIFT}/voice${query}`, ApiError, 400);
+    await bench.close();
+    bench = new Bench({ services: services({ speak: () => Promise.reject(new Error("The voice is off. Set VOICE_URL")) }) });
+    expect((await bench.get(`/api/shifts/${SHIFT}/voice?line=0`, ApiError, 502)).error).toContain("The voice is off");
+  });
+
+  it("tells why the speech service or Discord failed, as a 502", async () => {
+    await bench.close();
+    bench = new Bench({ services: services({ postToDiscord: () => Promise.reject(new Error("Discord is off. Set DISCORD_WEBHOOK_URL")) }) });
+    expect((await bench.post(`/api/shifts/${SHIFT}/discord`, {}, ApiError, 502)).error).toContain("Discord is off");
   });
 });

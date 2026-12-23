@@ -1,25 +1,18 @@
 // @vitest-environment jsdom
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { KEY, REPO, UNIT, fakeApi, openAt, report, shift, status } from "./helpers.tsx";
 
 describe("the Morning Report", () => {
-  it("gives the sections most urgent first, with the next steps and the night beside them", async () => {
+  it("shows only what holds something, with the next steps beside it and the night folded away", async () => {
     fakeApi({ "GET /api/status": status({ latestShift: shift() }), "GET /api/shifts/s1/report": report() });
     openAt("/report/s1");
 
     expect(await screen.findByRole("heading", { level: 1, name: /1 pull request is ready for review/ })).toBeTruthy();
     const titles = screen.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent);
-    expect(titles).toEqual([
-      "Stopped for safety: 0",
-      "Needs your decision: 0",
-      "Pull requests: 0",
-      "In use, left alone: 0",
-      "Next steps",
-      "Budget",
-      "How the night went",
-      "Full record",
-    ]);
+    expect(titles).toEqual(["Next steps", "Budget"]);
+    expect(screen.getByText("How the night went")).toBeTruthy();
     expect(screen.getByText("1 pull request is ready for review on GitHub.")).toBeTruthy();
     expect(screen.getByText(/flagged 3 pieces of code that looked unused. A closer look showed 1 is in use, and 2 may really be unused./)).toBeTruthy();
     expect(screen.getByText("runs/s1/log.txt")).toBeTruthy();
@@ -56,6 +49,45 @@ describe("the Morning Report", () => {
     expect(screen.getByText(/The limit of 400 model calls was reached/)).toBeTruthy();
     expect(screen.getByText("4 findings not worked through yet.")).toBeTruthy();
     expect(screen.getByText("runs-fakes/s1/log.txt")).toBeTruthy();
+  });
+
+  it("puts what was stopped first, and leaves out sections with nothing in them", async () => {
+    fakeApi({
+      "GET /api/status": status(),
+      "GET /api/shifts/s1/report": report({
+        failures: [{ problem: "validation-failed", repo: REPO, path: "src/e.ts", symbols: ["flag"], reason: "A test broke." }],
+      }),
+    });
+    openAt("/report/s1");
+    expect(await screen.findByRole("heading", { level: 2, name: "Stopped for safety: 1" })).toBeTruthy();
+    expect(document.getElementById("stopped")?.textContent).toContain("A test broke.");
+    expect(screen.queryByRole("heading", { name: /Needs your decision/ })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Sections of the report" })).toBeNull();
+  });
+
+  it("shows the decisions of one repository when you choose it", async () => {
+    const decision = (repo: string, symbol: string, unitKey: string) => ({
+      unitKey,
+      repo,
+      path: `src/${symbol}.ts`,
+      symbols: [symbol],
+      confidence: "low" as const,
+      findingKeys: [KEY],
+      reasons: [],
+      patch: null,
+    });
+    fakeApi({
+      "GET /api/status": status(),
+      "GET /api/shifts/s1/report": report({ decisions: [decision(REPO, "first", "aaaaaaaaaaa1"), decision("owner/other", "second", "aaaaaaaaaaa2"), decision("owner/other", "third", "aaaaaaaaaaa3")] }),
+    });
+    openAt("/report/s1");
+    const repos = await screen.findByRole("group", { name: "Repository" });
+    expect(within(repos).getByRole("button", { name: "All 3" }).getAttribute("aria-pressed")).toBe("true");
+    await userEvent.setup().click(within(repos).getByRole("button", { name: "other 2" }));
+    const section = document.getElementById("decisions") as HTMLElement;
+    expect(within(section).queryByRole("link", { name: "Review first" })).toBeNull();
+    expect(within(section).getByRole("link", { name: "Review second" })).toBeTruthy();
+    expect(within(section).getByRole("link", { name: "Review third" })).toBeTruthy();
   });
 
   it("shows a shift that does not exist as an error", async () => {

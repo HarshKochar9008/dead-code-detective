@@ -31,6 +31,9 @@ export const EventsQuery = z.strictObject({
 
 export const StreamQuery = EventsQuery.pick({ after: true });
 
+/** One sentence of the report's voice script, counted from 0. */
+export const VoiceQuery = z.strictObject({ line: z.coerce.number().int().nonnegative() });
+
 const HOURS = `must be a number above 0 and at most ${MAX_REQUESTED_HOURS}`;
 
 export const StartRequest = z.strictObject({
@@ -161,3 +164,23 @@ export const EventPage = z.strictObject({
   last: Count,
 });
 export type EventPage = z.infer<typeof EventPage>;
+
+/** What the setup check found, one line for each thing it looked at. It only reads; nothing is started. */
+export const SetupCheck = z.strictObject({
+  items: z.array(z.strictObject({ ok: z.boolean(), text: z.string() })),
+  checkedAt: Timestamp,
+});
+export type SetupCheck = z.infer<typeof SetupCheck>;
+
+/** Whether the voice note and the Discord post are set up. A webhook or a key is never sent. */
+export const Integrations = z.strictObject({
+  voice: z.strictObject({ on: z.boolean(), service: z.string().nullable(), problem: z.string().nullable() }),
+  /** channel: where the webhook posts, to open in Discord; channelProblem: why that is not known. */
+  discord: z.strictObject({
+    on: z.boolean(),
+    problem: z.string().nullable(),
+    channel: z.string().nullable(),
+    channelProblem: z.string().nullable(),
+  }),
+});
+export type Integrations = z.infer<typeof Integrations>;

@@ -11,10 +11,10 @@ import {
   budgetText,
   checksText,
   count,
-  countAre,
   duration,
   foundText,
   fullRepoText,
+  headlineText,
   prState,
 } from "@dcd/contracts";
 
@@ -101,18 +101,16 @@ function interruptionLine({ cause, from, to, ms, resumedAt }: Interruption): str
 
 function nightLines(night: Night): string {
   const { startedAt, endsAt, endedAt, until, interruptions, patches, use, failedLooks } = night;
-  const end = endedAt === null ? `It is still under way, and these figures go up to ${moment(until)}` : `It ended on ${moment(endedAt)}`;
+  const end = endedAt === null ? `still under way, figures up to ${moment(until)}` : `ended ${moment(endedAt)}`;
   const planned = duration(Date.parse(endsAt) - Date.parse(startedAt));
   const down = interruptions.length > 0 ? `${interruptions.length}, ${duration(night.downMs)} in all` : "none";
   return [
-    `- The shift started on ${moment(startedAt)}, for ${planned}. ${end}.`,
-    `- Running: ${duration(night.runningMs)}. Busy: ${duration(night.busyMs)}. Idle: ${duration(night.idleMs)}.`,
-    "- Busy means time inside steps, which includes waiting there for tools, the model and SonarQube.",
-    `- Longest stretch without an interruption: ${duration(night.longestStretchMs)}.`,
-    `- Interruptions: ${down}.`,
+    `- Started ${moment(startedAt)} for ${planned}; ${end}.`,
+    `- Running ${duration(night.runningMs)}, busy ${duration(night.busyMs)} (inside steps, waits included), idle ${duration(night.idleMs)}.`,
+    `- Longest stretch without an interruption: ${duration(night.longestStretchMs)}. Interruptions: ${down}.`,
     ...interruptions.map(interruptionLine),
-    `- Patches tested: ${patches.tested}. The checks were as good as before for ${patches.passed}, and worse for ${patches.failed}.`,
-    `- Model calls: ${use.model.used} of at most ${use.model.cap}. Tirion runs: ${use.tirion.used} of at most ${use.tirion.cap}.`,
+    ...(patches.tested > 0 ? [`- Patches tested: ${patches.tested}. As good as before: ${patches.passed}. Worse: ${patches.failed}.`] : []),
+    `- Model calls ${use.model.used} of ${use.model.cap} · Tirion runs ${use.tirion.used} of ${use.tirion.cap}.`,
     ...(failedLooks > 0 ? [`- ${count(failedLooks, "look")} at GitHub or SonarQube failed. The log says why.`] : []),
   ].join("\n");
 }
@@ -135,7 +133,12 @@ function waitingLines(report: Report): string {
     ...repos.map((repo) => `${said(repo)} was never surveyed.`),
     ...units.map((unit) => `${place(unit)}: ${because([unit.reason])}`),
   ];
-  return listed(lines, (line) => line, "Nothing.");
+  return listed(lines, (line) => line, "");
+}
+
+/** A section only when it holds something: an empty one is a line to read for nothing. */
+function section(title: string, body: string): string[] {
+  return body === "" ? [] : [title, body];
 }
 
 /**
@@ -145,24 +148,20 @@ function waitingLines(report: Report): string {
 export function renderMarkdown(report: Report): string {
   const { fake, shiftId, repos, decisions, pullRequests, night, kept, failures, counts } = report;
   const log = `${fake ? "runs-fakes" : "runs"}/${shiftId}/log.txt`;
+  const state = night.endedAt === null ? "still under way" : "finished";
   const parts = [
     fake ? "# FAKE morning report: nothing here is real" : "# Morning report",
-    `${repos.map(({ repo }) => said(repo)).join(", ")}. Written on ${moment(report.generatedAt)}.`,
-    `${countAre(counts.readyPrs, "pull request")} ready for review. ${countAre(decisions.length, "change")} waiting for your decision.`,
-    foundText(report),
-    `## Needs your decision: ${decisions.length}`,
-    listed(decisions, (each) => decisionLine(each, fake), "Nothing."),
-    `## Pull requests: ${pullRequests.length}`,
-    listed(pullRequests, prLine, "None."),
-    "## How the night went",
+    `${repos.map(({ repo }) => said(repo)).join(", ") || "No repository"} · night of ${moment(night.startedAt)} · ${state}`,
+    `**${headlineText(report)}** ${foundText(report)}`,
+    `Flagged ${counts.found} · In use ${counts.kept} · May be unused ${counts.dead} · Needs you ${decisions.length} · PRs ready ${counts.readyPrs}`,
+    ...section(`## Stopped for safety: ${failures.length}`, listed(failures, failureLine, "")),
+    ...section(`## Needs your decision: ${decisions.length}`, listed(decisions, (each) => decisionLine(each, fake), "")),
+    ...section(`## Pull requests: ${pullRequests.length}`, listed(pullRequests, prLine, "")),
+    ...section("## Waiting", waitingLines(report)),
+    ...section(`## Kept: ${kept.length}`, listed(kept, keptLine, "")),
+    "## The night",
     nightLines(night),
-    `## Kept: ${kept.length}`,
-    listed(kept, keptLine, "Nothing."),
-    `## Failed or blocked: ${failures.length}`,
-    listed(failures, failureLine, "Nothing."),
-    "## Waiting",
-    waitingLines(report),
-    `The full record is in ${code(log)}.`,
+    `Written ${moment(report.generatedAt)}. Every step is in ${code(log)}.`,
   ];
   return `${parts.join("\n\n")}\n`;
 }

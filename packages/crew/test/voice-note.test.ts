@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { voiceScript } from "@dcd/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildReport, readConfig } from "../src/index.ts";
-import { makeVoiceNote, readVoice } from "../src/voice-note.ts";
+import { type VoiceCache, makeVoiceNote, readVoice, speakReport } from "../src/voice-note.ts";
 import { Records, SHIFT, at } from "./report-helpers.ts";
 
 const WAV = new Uint8Array([82, 73, 70, 70, 1, 2, 3, 4]);
@@ -88,6 +88,31 @@ describe("makeVoiceNote", () => {
     expect(file).toBe(join(opened().dir, "runs", SHIFT, "report-voice.wav"));
     expect(new Uint8Array(readFileSync(file))).toEqual(WAV);
     expect(readFileSync(join(opened().dir, "runs", SHIFT, "report-voice.txt"), "utf8")).toBe(`${lines.join("\n")}\n`);
+  });
+
+  it("makes a reading once, and again only when its words or its voice change", async () => {
+    const { send, sent } = speaker(wav);
+    const cache: VoiceCache = new Map();
+    const first = await speakReport({ ...options(send), cache });
+    expect((await speakReport({ ...options(send), cache })).audio).toBe(first.audio);
+    expect(await makeVoiceNote({ ...options(send), cache })).toContain("report-voice.wav");
+    expect(sent).toHaveLength(1);
+
+    await speakReport({ ...options(send, { VOICE_URL: URL_, VOICE_NAME: "Luna" }), cache });
+    // A new suspect changes what the report says.
+    opened().finding("unusedHelper");
+    await speakReport({ ...options(send, { VOICE_URL: URL_, VOICE_NAME: "Luna" }), cache });
+    expect(sent.map(({ body }) => body.voice)).toEqual(["alloy", "Luna", "Luna"]);
+  });
+
+  it("reads one sentence when asked for it, keeps it apart from the whole reading, and says when there is no such sentence", async () => {
+    const { send, sent } = speaker(wav);
+    const cache: VoiceCache = new Map();
+    const { lines } = await speakReport({ ...options(send), line: 1, cache });
+    await speakReport({ ...options(send), line: 1, cache });
+    await speakReport({ ...options(send), cache });
+    expect(sent.map(({ body }) => body.input)).toEqual([lines[1], lines.join(" ")]);
+    await expect(speakReport({ ...options(send), line: lines.length })).rejects.toThrow(`no sentence ${lines.length}`);
   });
 
   it("sends no key when there is none", async () => {

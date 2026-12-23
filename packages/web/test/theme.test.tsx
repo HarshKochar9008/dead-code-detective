@@ -80,8 +80,8 @@ describe("the theme", () => {
 describe("the budget meter and the row's place", () => {
   it("says what is left and what is used, and keeps shares between 0 and 100", () => {
     render(<Meter label="Model calls" used={287} cap={300} unit="calls" />);
-    expect(screen.getByText("13 calls left")).toBeTruthy();
-    expect(screen.getByRole("meter", { name: "Model calls" }).getAttribute("aria-valuetext")).toBe("287 of 300 used");
+    expect(screen.getByText("13 calls left.")).toBeTruthy();
+    expect(screen.getByRole("meter", { name: "Model calls" }).getAttribute("aria-valuetext")).toBe("287 of 300 calls used");
     expect([percent(3, 4), percent(5, 4), percent(-1, 4), percent(1, 0)]).toEqual([75, 100, 0, 0]);
   });
 

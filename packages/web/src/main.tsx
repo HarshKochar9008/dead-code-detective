@@ -1,4 +1,7 @@
 import "@fontsource-variable/hanken-grotesk";
+import "@fontsource-variable/schibsted-grotesk";
+import "@fontsource/spline-sans-mono/400.css";
+import "@fontsource/spline-sans-mono/600.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/600.css";
 import "./tokens.css";

@@ -73,12 +73,13 @@ describe("report.md", () => {
     expect(heading("Needs your decision")).toBe("## Needs your decision: 1");
 
     await night.run([() => night.decide("approved"), nothing], shortShift);
-    expect(heading("Needs your decision")).toBe("## Needs your decision: 0");
+    // Nothing waits any more, so the section is left out.
+    expect(heading("Needs your decision")).toBeUndefined();
     expect(report()).toContain("ready for review, SonarQube passed");
 
     await night.run([() => night.fakes.setPrState(repo, 1, "merged"), nothing, nothing], shortShift);
     expect(report()).toContain("merged, SonarQube passed");
-    expect(heading("How the night went")).toBeDefined();
+    expect(heading("The night")).toBeDefined();
   });
 
   it("is not written again when nothing has changed", async () => {

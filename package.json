@@ -21,7 +21,8 @@
     "demo:pull-plug": "node scripts/pull-plug.ts",
     "web": "vite --config packages/web/vite.config.ts",
     "build": "vite build --config packages/web/vite.config.ts",
-    "start": "node scripts/start.ts"
+    "start": "node scripts/start.ts",
+    "voice": "uv run scripts/kitten-tts.py"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

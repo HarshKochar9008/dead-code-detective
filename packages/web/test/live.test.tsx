@@ -56,7 +56,7 @@ describe("routes", () => {
     openAt("/nowhere");
     await userEvent.setup().click(await screen.findByRole("link", { name: "Morning Report" }));
     expect(location.pathname).toBe("/report/s1");
-    expect(await screen.findByRole("heading", { name: "How the night went" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Next steps" })).toBeTruthy();
   });
 });
 

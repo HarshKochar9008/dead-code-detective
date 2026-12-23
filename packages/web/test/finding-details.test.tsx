@@ -25,7 +25,7 @@ describe("Finding Details", () => {
     await user.click(approve);
     expect(calls).toContainEqual({ method: "POST", path: `/api/units/${UNIT}/decision`, body: { decision: "approved" } });
     expect(approve.hasAttribute("disabled")).toBe(true);
-    expect(screen.getByRole("button", { name: "Keep this code" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Reject, keep it" }).hasAttribute("disabled")).toBe(true);
 
     const loads = calls.filter(({ path }) => path.startsWith("/api/findings/")).length;
     answer.release({ body: { message: "Approved. The crew opens a draft pull request." } });
@@ -36,7 +36,7 @@ describe("Finding Details", () => {
   it("keeps the code", async () => {
     const calls = fakeApi({ "GET /api/status": status(), [DETAIL]: detail(), [DECIDE]: { message: "Kept." } });
     openAt(PATH);
-    await userEvent.setup().click(await screen.findByRole("button", { name: "Keep this code" }));
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Reject, keep it" }));
     expect(await screen.findByText("Kept.")).toBeTruthy();
     expect(calls).toContainEqual({ method: "POST", path: `/api/units/${UNIT}/decision`, body: { decision: "rejected" } });
   });

@@ -1,3 +1,4 @@
+import type { Integrations, SetupCheck } from "@dcd/contracts";
 import type { CrewConfig } from "@dcd/crew";
 import type { RepoConfig } from "@dcd/integrations";
 import { type Store, createRedactor } from "@dcd/store";
@@ -10,6 +11,18 @@ import { serveWeb } from "./web.ts";
 const LOOPBACK = "127.0.0.1";
 const MAX_BODY_BYTES = 64 * 1024;
 const BROKEN = "Something went wrong in the API. Its terminal says what";
+
+/** Work that reaches past the store: the setup check, and sharing a report. Without them, those routes answer 503. */
+export interface ApiServices {
+  checkSetup: () => Promise<SetupCheck["items"]>;
+  integrations: () => Promise<Integrations>;
+  /** Makes the shift's voice note and says where it is. */
+  voiceNote: (shiftId: string) => Promise<string>;
+  /** One sentence of the shift's report read aloud, as a WAV. Nothing is saved. */
+  speak: (shiftId: string, line: number) => Promise<Uint8Array>;
+  /** Posts the shift's report to Discord and names the files sent with it. */
+  postToDiscord: (shiftId: string) => Promise<string[]>;
+}
 
 export interface ApiOptions {
   store: Store;
@@ -31,6 +44,7 @@ export interface ApiOptions {
   pollMs?: number;
   /** The longest silence of an event stream. */
   heartbeatMs?: number;
+  services?: ApiServices;
 }
 
 function sendError(reply: FastifyReply, error: FastifyError | HttpError, log: (line: string) => void): void {

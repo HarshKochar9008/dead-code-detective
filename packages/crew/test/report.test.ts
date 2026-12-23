@@ -225,17 +225,14 @@ describe("what was found", () => {
 });
 
 describe("the Markdown", () => {
-  it("has its sections in the order in which a person needs them", () => {
+  it("leaves out empty sections, and puts what was stopped first", () => {
+    expect(renderMarkdown(night.report()).match(/^#+ .+$/gm)).toEqual(["# Morning report", "## Waiting", "## The night"]);
+    night.unit("low1", "low", { state: "parked-approval" });
+    night.unit("broke", "high", { state: "done", outcome: "validation-failed", reason: "A test broke." });
     const text = renderMarkdown(night.report());
-    expect(text.match(/^#+ .+$/gm)).toEqual([
-      "# Morning report",
-      "## Needs your decision: 0",
-      "## Pull requests: 0",
-      "## How the night went",
-      "## Kept: 0",
-      "## Failed or blocked: 0",
-      "## Waiting",
-    ]);
+    expect(text.match(/^#+ .+$/gm)).toEqual(["# Morning report", "## Stopped for safety: 1", "## Needs your decision: 1", "## Waiting", "## The night"]);
+    expect(text).toContain("Flagged 2 · In use 0 · May be unused 2 · Needs you 1 · PRs ready 0");
+    expect(text).toContain("**1 change is waiting for your decision.**");
   });
 
   it("says plainly that nothing was found, or that nothing was looked at", () => {
@@ -254,7 +251,7 @@ describe("the Markdown", () => {
     expect(text).toContain("18 Dec 2026, 01:30 UTC");
     expect(text).toContain("19:45:14 to 19:48:00 UTC, 2 min 46 s");
     expect(text).toContain("went on at scan");
-    expect(text).toMatch(/Busy means time inside steps/);
+    expect(text).toMatch(/busy \S+ .*\(inside steps, waits included\)/);
     expect(text).toMatch(/Longest stretch without an interruption: 5 h 42 min/);
   });
 
@@ -280,7 +277,14 @@ describe("the Markdown", () => {
 
     const text = renderMarkdown(night.report());
     expect(text).not.toMatch(/[^\n\P{Cc}]|\p{Cf}/u);
-    expect(text.match(/^#+ .+$/gm)).toHaveLength(7);
+    expect(text.match(/^#+ .+$/gm)).toEqual([
+      "# Morning report",
+      "## Stopped for safety: 1",
+      "## Needs your decision: 1",
+      "## Waiting",
+      "## Kept: 1",
+      "## The night",
+    ]);
     const outside = text.replaceAll(/(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g, "");
     expect(outside).not.toMatch(/Injected|evil|<img|\*\*bold/);
     expect(text).toContain("Injected");

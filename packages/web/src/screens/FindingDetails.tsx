@@ -15,7 +15,7 @@ import { type ReactNode, useCallback } from "react";
 import { useAction } from "../action.ts";
 import { ApiFailure, api, errorText } from "../api.ts";
 import { useResource } from "../live.tsx";
-import { AGENT_NAMES, Badge, Button, Code, ConfidenceMark, Facts, Fold, Loaded, PrLink, Section, Time, Verdict, momentOf, plain, readable, sentence, shortRepo } from "../ui.tsx";
+import { AGENT_NAMES, Badge, Button, Code, ConfidenceMark, Facts, Fold, Icon, Loaded, momentOf, plain, PrLink, readable, Section, sentence, shortRepo, Time, Verdict } from "../ui.tsx";
 
 const TYPE_WORDS: Record<FindingType, string> = {
   "unused-file": "Unused file",
@@ -66,22 +66,28 @@ function DecisionPanel({ detail, onDecided }: Readonly<{ detail: FindingDetail; 
   return (
     <section
       aria-label="Your decision"
-      className={`panel mt-8 flex flex-wrap items-center gap-x-6 gap-y-4 px-5 py-4 sm:px-6 ${detail.needsDecision ? "sticky top-3 z-10 shadow-raised" : ""}`}
+      className={`flex flex-wrap items-center gap-x-6 gap-y-4 rounded-[10px] border-[1.5px] px-5 py-4 ${
+        detail.needsDecision ? "sticky top-3 z-10 border-brand bg-brand-soft shadow-raised" : "border-line bg-sheet"
+      }`}
     >
       <div className="min-w-0 grow basis-80">
-        <p className="font-semibold">{detail.needsDecision ? "Remove this code?" : "Your decision"}</p>
-        <p className="text-sm text-muted">{checks} Approving lets the crew open a draft pull request. Nothing is merged.</p>
+        <h2>{detail.needsDecision ? "Should the crew remove it?" : "Your decision"}</h2>
+        <p className="mt-1">
+          {checks} Approve and the crew opens a draft pull request. Reject and the code stays. Nothing is merged.
+        </p>
         <p aria-live="polite" className={`mt-1 text-sm font-medium ${outcome?.ok === false ? "text-critical-ink" : "text-success-ink"}`}>
           {outcome && (outcome.ok ? outcome.text : `Not stored: ${outcome.text}`)}
         </p>
       </div>
       {detail.needsDecision && (
-        <div className="flex flex-wrap gap-3">
-          <Button onClick={() => decide("rejected")} disabled={busy}>
-            Keep this code
-          </Button>
+        <div className="flex flex-wrap gap-2.5">
           <Button primary onClick={() => decide("approved")} disabled={busy}>
+            <Icon name="check" />
             Approve removal
+          </Button>
+          <Button onClick={() => decide("rejected")} disabled={busy}>
+            <Icon name="close" />
+            Reject, keep it
           </Button>
         </div>
       )}
@@ -103,7 +109,7 @@ function RefList({ refs }: Readonly<{ refs: Ref[] }>) {
               {ref.path}:{ref.line}
             </Code>
           </span>
-          <span className="caption block truncate font-mono" title={ref.text}>
+          <span className="text-xs text-muted block truncate font-mono" title={ref.text}>
             {ref.text.trim()}
           </span>
         </li>
@@ -127,7 +133,7 @@ function Refs({ refs, none }: Readonly<{ refs: Ref[]; none: string }>) {
   const installed = refs.filter(isInstalled);
   return (
     <>
-      {own.length === 0 ? <p className="caption">None in the repository's own files</p> : <RefList refs={own.slice(0, SHOWN_REFS)} />}
+      {own.length === 0 ? <p className="text-xs text-muted">None in the repository's own files</p> : <RefList refs={own.slice(0, SHOWN_REFS)} />}
       {own.length > SHOWN_REFS && (
         <Folded summary={`Show ${own.length - SHOWN_REFS} more`}>
           <RefList refs={own.slice(SHOWN_REFS)} />
@@ -177,7 +183,7 @@ function Opinion({ finding }: Readonly<{ finding: FindingRow }>) {
           ))}
         </ul>
       )}
-      {opinion.cap && <p className="caption mt-2">It lowered the confidence to at most {opinion.cap}.</p>}
+      {opinion.cap && <p className="text-xs text-muted mt-2">It lowered the confidence to at most {opinion.cap}.</p>}
     </>
   );
 }
@@ -195,18 +201,18 @@ function Checks({ unit }: Readonly<{ unit: UnitRow }>) {
   const find = (list: CheckResult[], name: string) => list.find((check) => check.name === name);
   return (
     <>
-      <table className="w-full text-left">
+      <table className="card w-full border-separate border-spacing-0 overflow-hidden text-left">
         <thead>
-          <tr className="caption border-b border-line">
-            <th className="py-2 font-normal">Check</th>
-            <th className="font-normal">Before</th>
-            <th className="font-normal">After</th>
+          <tr className="text-sm text-muted">
+            <th className="px-4 py-2.5 font-semibold">Check</th>
+            <th className="px-4 font-semibold">Before</th>
+            <th className="px-4 font-semibold">After</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="[&_td]:border-t [&_td]:border-line [&_td]:px-4 [&_th]:border-t [&_th]:border-line">
           {names.map((name) => (
-            <tr key={name} className="border-b border-line text-sm">
-              <th className="py-2 font-normal capitalize">{name}</th>
+            <tr key={name}>
+              <th className="px-4 py-2.5 font-semibold capitalize">{name}</th>
               <td>{checkText(find(validation.baseline, name))}</td>
               <td>{checkText(find(validation.after, name))}</td>
             </tr>
@@ -214,7 +220,7 @@ function Checks({ unit }: Readonly<{ unit: UnitRow }>) {
         </tbody>
       </table>
       <p className="mt-3 text-sm">
-        <Badge tone={validation.ok ? "success" : "critical"} dot>
+        <Badge tone={validation.ok ? "success" : "critical"}>
           {checksText(validation.ok)}
         </Badge>
       </p>
@@ -236,7 +242,7 @@ function numbered(diff: string): { place: number; text: string }[] {
 /** The diff as text. The + and - at the start of a line say what changed; the colour only repeats it. */
 function Diff({ diff }: Readonly<{ diff: string }>) {
   return (
-    <pre className="max-h-[32rem] overflow-auto rounded-lg bg-soft py-3 font-mono text-[13px] leading-6">
+    <pre className="card max-h-[32rem] overflow-auto py-3 font-mono text-sm leading-6">
       {numbered(diff).map(({ place, text }) => (
         <span key={place} className={`block border-l-4 px-4 ${lineLook(text)}`}>
           {text || " "}
@@ -277,16 +283,15 @@ const LATEST = 3;
 
 function EventList({ events }: Readonly<{ events: FindingDetail["history"] }>) {
   return (
-    <ol className="border-t border-line">
+    <ol className="ml-1.5 border-l-2 border-line">
       {events.map((event) => (
-        <li key={event.id} className="border-b border-line py-3 text-sm">
-          <span className="caption flex gap-2">
+        <li key={event.id} className="relative pb-4 pl-5 text-base last:pb-0">
+          <span aria-hidden="true" className="absolute top-1.5 -left-[7px] size-3 rounded-full border-2 border-ink bg-canvas" />
+          <span className="block text-sm text-muted">
             <Time iso={event.ts} withSeconds />
-            <span>·</span>
-            <span>{AGENT_NAMES[event.agent]}</span>
           </span>
-          <span className="mt-0.5 line-clamp-3 [overflow-wrap:anywhere]" title={event.message}>
-            {readable(event.message)}
+          <span className="line-clamp-3 [overflow-wrap:anywhere]" title={event.message}>
+            <strong>{AGENT_NAMES[event.agent]}</strong> {readable(event.message)}
           </span>
         </li>
       ))}
@@ -329,24 +334,30 @@ function Body({ detail, reload }: Readonly<{ detail: FindingDetail; reload: () =
   const where = finding.line === undefined ? finding.path : `${finding.path}:${finding.line}`;
   return (
     <>
-      <h1 className="font-mono font-medium tracking-tight">{finding.symbol}</h1>
-      <p className="caption mt-1 [overflow-wrap:anywhere]" title={finding.repo}>
-        <span className="font-mono">{where}</span> · {shortRepo(finding.repo)}
-      </p>
-      <p className="mt-4 flex flex-wrap items-center gap-2">
-        <Verdict status={finding.status} />
-        <ConfidenceMark confidence={finding.confidence} />
-        <Badge>{TYPE_WORDS[finding.type]}</Badge>
-      </p>
+      <header className="flex flex-col gap-2.5">
+        <p className="flex flex-wrap items-center gap-2">
+          <Verdict status={finding.status} />
+          <span className="tag bg-sheet text-muted shadow-[inset_0_0_0_1px_var(--color-line)]">
+            <ConfidenceMark confidence={finding.confidence} />
+          </span>
+          {detail.needsDecision && <Badge tone="warning">Waiting for your decision</Badge>}
+        </p>
+        <h1 className="font-mono text-title font-semibold tracking-tight [overflow-wrap:anywhere]">{finding.symbol}</h1>
+        <p className="text-subhead [overflow-wrap:anywhere]" title={finding.repo}>
+          {TYPE_WORDS[finding.type]} in <span className="font-mono">{where}</span>, {shortRepo(finding.repo)}
+        </p>
+      </header>
       {(detail.needsDecision || detail.decision) && <DecisionPanel detail={detail} onDecided={reload} />}
-      <div className="mt-12 grid items-start gap-x-12 gap-y-12 lg:grid-cols-2">
-        <div className="space-y-12">
+      <div className="grid items-start gap-x-6 gap-y-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 space-y-8">
           <Section title="Why it was flagged">
             <p>{sentence(plain(finding.detail))}</p>
             {finding.reasons.length > 0 && (
-              <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-muted [overflow-wrap:anywhere]">
+              <ul className="mt-2 space-y-1.5 [overflow-wrap:anywhere]">
                 {[...new Set(finding.reasons)].map((reason) => (
-                  <li key={reason}>{sentence(plain(reason))}</li>
+                  <li key={reason} className="relative pl-5 before:absolute before:left-0 before:content-['–']">
+                    {sentence(plain(reason))}
+                  </li>
                 ))}
               </ul>
             )}
@@ -355,12 +366,9 @@ function Body({ detail, reload }: Readonly<{ detail: FindingDetail; reload: () =
             <Opinion finding={finding} />
           </Section>
           <Section title="Evidence">
-            <Evidence finding={finding} report={finding.report} />
-          </Section>
-        </div>
-        <div className="space-y-12">
-          <Section title="Where it stands">
-            <Standing detail={detail} />
+            <div className="card px-4 [&_dl>div:last-child]:border-b-0">
+              <Evidence finding={finding} report={finding.report} />
+            </div>
           </Section>
           {unit && (
             <>
@@ -372,6 +380,11 @@ function Body({ detail, reload }: Readonly<{ detail: FindingDetail; reload: () =
               </Section>
             </>
           )}
+        </div>
+        <div className="space-y-8">
+          <Section title="Where it stands">
+            <Standing detail={detail} />
+          </Section>
           <Section title="History" count={history.length}>
             <History events={history} />
           </Section>

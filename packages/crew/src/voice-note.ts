@@ -49,14 +49,27 @@ export function readVoice(env: NodeJS.ProcessEnv): Voice | undefined {
   throw new Error(`The voice settings are not valid: ${result.error.issues.map(({ message }) => message).join(". ")}`);
 }
 
-export interface VoiceNoteOptions {
+/**
+ * Readings already made, one for each shift and one for each of its sentences, with the request that made each.
+ * shortcut: kept in memory, so a restart makes each reading once more; save them beside report.md if that is too slow.
+ */
+export type VoiceCache = Map<string, { request: string; audio: Uint8Array }>;
+
+export interface SpeakOptions {
   store: Store;
-  runsDir: string;
   shiftId: string;
   config: CrewConfig;
   voice: Voice | undefined;
+  /** One sentence of the script, counted from 0, instead of the whole report. */
+  line?: number;
   fetch?: typeof fetch;
   now?: () => Date;
+  /** A reading asked for again, in the same words and the same voice, comes from here and is not made again. */
+  cache?: VoiceCache;
+}
+
+export interface VoiceNoteOptions extends SpeakOptions {
+  runsDir: string;
 }
 
 /** Writes a file in place only when it is whole, so that a kill never leaves half of one. */
@@ -66,17 +79,24 @@ function save(file: string, data: string | Uint8Array): void {
 }
 
 /**
- * Reads the morning report aloud through an OpenAI-compatible speech service, and saves the sound and its words beside
- * `report.md`. Gives the sound file. The words are the same as the dashboard's Listen button says.
+ * Reads the morning report, or one sentence of it, aloud through an OpenAI-compatible speech service. Gives the script's
+ * words and the WAV, and saves nothing.
  */
-export async function makeVoiceNote({ store, runsDir, shiftId, config, voice, fetch: send = fetch, now = () => new Date() }: VoiceNoteOptions): Promise<string> {
+export async function speakReport({ store, shiftId, config, voice, line, fetch: send = fetch, now = () => new Date(), cache }: SpeakOptions): Promise<{ lines: string[]; audio: Uint8Array }> {
   if (!voice) throw new Error(OFF);
   if (!store.shift(shiftId)) throw new Error(`There is no shift ${shiftId}`);
   const lines = voiceScript(buildReport(store, shiftId, { config, now: now() }));
+  const input = line === undefined ? lines.join(" ") : lines[line];
+  if (input === undefined) throw new Error(`The report has ${lines.length} sentences, so there is no sentence ${line}`);
+  const body = JSON.stringify({ model: voice.model, voice: voice.name, input, speed: voice.speed, response_format: "wav" });
+  const request = `${voice.url} ${body}`;
+  const key = line === undefined ? shiftId : `${shiftId} ${line}`;
+  const kept = cache?.get(key);
+  if (kept?.request === request) return { lines, audio: kept.audio };
   const response = await send(`${voice.url}/audio/speech`, {
     method: "POST",
     headers: { "content-type": "application/json", ...(voice.key && { authorization: `Bearer ${voice.key}` }) },
-    body: JSON.stringify({ model: voice.model, voice: voice.name, input: lines.join(" "), speed: voice.speed, response_format: "wav" }),
+    body,
     signal: AbortSignal.timeout(voice.timeoutS * SECOND_MS),
   });
   if (!response.ok) {
@@ -85,11 +105,18 @@ export async function makeVoiceNote({ store, runsDir, shiftId, config, voice, fe
   }
   const type = response.headers.get("content-type") ?? "";
   if (!type.startsWith("audio/")) throw new Error(`The speech service gave something that is not sound (${type || "no type"})`);
+  const audio = new Uint8Array(await response.arrayBuffer());
+  cache?.set(key, { request, audio });
+  return { lines, audio };
+}
 
-  const dir = join(runsDir, shiftId);
+/** Saves the morning report read aloud beside `report.md`, with its words, and gives the sound file. */
+export async function makeVoiceNote(options: VoiceNoteOptions): Promise<string> {
+  const { lines, audio } = await speakReport(options);
+  const dir = join(options.runsDir, options.shiftId);
   mkdirSync(dir, { recursive: true });
   const file = join(dir, "report-voice.wav");
-  save(file, new Uint8Array(await response.arrayBuffer()));
+  save(file, audio);
   save(join(dir, "report-voice.txt"), `${lines.join("\n")}\n`);
   return file;
 }

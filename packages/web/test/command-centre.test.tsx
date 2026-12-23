@@ -22,7 +22,7 @@ describe("the Command Centre", () => {
     openAt("/");
     const user = userEvent.setup();
 
-    expect(await screen.findByRole("heading", { level: 1, name: "No shift is running." })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: /^The crew is resting\./ })).toBeTruthy();
     const hours = await screen.findByRole("spinbutton", { name: "Hours" });
     await user.clear(hours);
     await user.type(hours, "2.5");
@@ -82,8 +82,8 @@ describe("the Command Centre", () => {
   it("puts a banner with the restart command on every screen when the crew is down", async () => {
     fakeApi({ ...base, "GET /api/status": status({ crew: "down", shift: shift() }) });
     openAt("/report/s1");
-    const banner = crewBanner(await screen.findByText(/The crew is down/));
-    expect(banner.textContent).toContain("The crew is down, and shift s1 waits for it");
+    const banner = crewBanner(await screen.findByRole("heading", { level: 2, name: "The crew is down" }));
+    expect(banner.textContent).toContain("Nothing is being worked on, and shift s1 waits for it");
     expect(within(banner).getByText("npm run crew")).toBeTruthy();
   });
 
@@ -91,13 +91,13 @@ describe("the Command Centre", () => {
     fakeApi({ ...base, "GET /api/status": status({ crew: "down", fake: true }) });
     openAt("/findings/x/0123456789ab");
     expect(await screen.findByText(/^Fake data\./)).toBeTruthy();
-    expect(within(crewBanner(screen.getByText(/The crew is down/))).getByText("npm run crew -- --fakes")).toBeTruthy();
+    expect(within(crewBanner(screen.getByRole("heading", { level: 2, name: "The crew is down" }))).getByText("npm run crew -- --fakes")).toBeTruthy();
   });
 
   it("tells how to start a crew that never ran", async () => {
     fakeApi({ ...base, "GET /api/status": status({ crew: "never-started" }) });
     openAt("/");
-    expect((await screen.findByText(/The crew has not run yet/)).textContent).toContain("npm run crew");
+    expect((await screen.findByText(/The crew has not run yet/)).closest("[role=status]")?.textContent).toContain("npm run crew");
   });
 
   it("lists recent events newest first and what waits for a decision", async () => {
@@ -186,11 +186,11 @@ describe("the Command Centre", () => {
 
     // Nothing waits for a decision, so the findings show first.
     expect(await screen.findByRole("heading", { name: /^Investigation results/ })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Decisions" }));
+    await user.click(screen.getByRole("button", { name: /^Pending decisions/ }));
     expect(await screen.findByRole("heading", { name: /^Pending decisions/ })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "All findings" }));
+    await user.click(screen.getByRole("button", { name: /^All findings/ }));
     expect(await screen.findByRole("heading", { name: /^Investigation results/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "All findings" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: /^All findings/ }).getAttribute("aria-pressed")).toBe("true");
     expect(await screen.findByText("PR #7")).toBeTruthy();
     const kept = screen.getByRole("link", { name: "Details README" }).closest("li") as HTMLElement;
     expect(within(kept).getByText("In use")).toBeTruthy();
@@ -198,6 +198,69 @@ describe("the Command Centre", () => {
     expect(screen.getByRole("button", { name: "Show 1 more" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Details oldHelper" }).getAttribute("href")).toBe("/findings/owner%2Fharbour-ui/0123456789ab");
     expect(calls.map(({ path }) => path)).toContain("/api/findings?limit=12");
+  });
+
+  it("puts what waits for you first, and the start of the next shift after it", async () => {
+    fakeApi({ ...base, "GET /api/status": status({ counts: { ...status().counts, needDecision: 3 } }) });
+    openAt("/");
+    const waiting = await screen.findByRole("region", { name: "Waiting for you" });
+    expect(waiting.textContent).toContain("3 changes are waiting for your decision");
+    expect(within(waiting).getByRole("link", { name: "Start reviewing" }).getAttribute("href")).toBe("#work");
+    const decisions = await screen.findByRole("heading", { name: /^Pending decisions/ });
+    const start = await screen.findByRole("region", { name: "Start a shift" });
+    expect(decisions.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("puts the start of a shift first when nothing waits for you", async () => {
+    fakeApi({ ...base, "GET /api/status": status() });
+    openAt("/");
+    const start = await screen.findByRole("region", { name: "Start a shift" });
+    const results = await screen.findByRole("heading", { name: /^Investigation results/ });
+    expect(start.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("lists the repositories once, in the picker, with what each has to say", async () => {
+    const survey = { repo: REPO, commit: "b".repeat(40), baseline: [], reportOnly: true, hasTests: false, candidates: 4, finishedAt: "2026-12-17T01:00:00.000Z" };
+    fakeApi({ ...base, "GET /api/status": status(), "GET /api/repos": { items: [{ ...repos.items[0], head: { commit: "b".repeat(40), checkedAt: "2026-12-17T01:00:00.000Z" }, survey, openPrs: 2 }] } });
+    openAt("/");
+    // Phones show the note under the name, wider screens in a column of its own.
+    expect(await screen.findAllByText("4 findings, 2 open PRs")).toHaveLength(2);
+    expect(screen.getByText("A check fails")).toBeTruthy();
+    expect(screen.getByText("main · bbbbbbb")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: /^Repositories/ })).toBeNull();
+  });
+
+  it("dates the activity that is not from today", async () => {
+    fakeApi({
+      ...base,
+      "GET /api/status": status({ lastEvent: 2 }),
+      "GET /api/events": {
+        items: [
+          { seq: 1, event: event({ id: "a", ts: "2026-12-17T02:00:00.000Z", message: "Long ago" }) },
+          { seq: 2, event: event({ id: "b", ts: new Date().toISOString(), message: "Just now" }) },
+        ],
+        next: 2,
+        last: 2,
+      },
+    });
+    openAt("/");
+    const old = (await screen.findByText("Long ago")).closest("li") as HTMLElement;
+    expect(within(old).getByText(/^(17 Dec|Dec 17)$/)).toBeTruthy();
+    const today = screen.getByText("Just now").closest("li") as HTMLElement;
+    expect(within(today).queryByText(/Dec/)).toBeNull();
+  });
+
+  it("filters all findings by verdict, shows which one is on, and goes back to all", async () => {
+    const calls = fakeApi({ ...base, "GET /api/status": status() });
+    openAt("/");
+    const user = userEvent.setup();
+    const verdicts = await screen.findByRole("group", { name: "Verdict" });
+    await user.click(within(verdicts).getByRole("button", { name: "May be unused" }));
+    await waitFor(() => expect(calls.map(({ path }) => path)).toContain("/api/findings?limit=12&status=dead"));
+    expect(within(verdicts).getByRole("button", { name: "May be unused" }).getAttribute("aria-pressed")).toBe("true");
+    expect(await screen.findByText("No findings with this verdict yet.")).toBeTruthy();
+    await user.click(within(verdicts).getByRole("button", { name: "All" }));
+    await waitFor(() => expect(calls.at(-1)?.path).toBe("/api/findings?limit=12"));
   });
 
   it("says so when the API cannot be reached", async () => {

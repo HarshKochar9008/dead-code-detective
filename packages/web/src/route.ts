@@ -4,6 +4,8 @@ export type Route =
   | { name: "centre" }
   | { name: "finding"; repo: string; key: string }
   | { name: "report"; shiftId: string }
+  | { name: "setup" }
+  | { name: "integrations" }
   | { name: "missing"; path: string };
 
 function decoded(parts: string[]): string[] | undefined {
@@ -14,9 +16,11 @@ function decoded(parts: string[]): string[] | undefined {
   }
 }
 
-/** The screen for an address: /, /findings/<repo>/<key> or /report/<shift>. */
+/** The screen for an address: /, /findings/<repo>/<key>, /report/<shift>, /setup or /integrations. */
 export function parseRoute(path: string): Route {
   if (path === "/" || path === "") return { name: "centre" };
+  if (path === "/setup") return { name: "setup" };
+  if (path === "/integrations") return { name: "integrations" };
   const [, screen, ...rest] = path.split("/");
   const parts = decoded(rest);
   if (screen === "findings" && parts?.length === 2 && parts.every(Boolean)) {

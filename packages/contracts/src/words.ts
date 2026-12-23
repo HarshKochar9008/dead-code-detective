@@ -64,6 +64,16 @@ export function checksText(ok: boolean | null): string {
   return ok ? "The checks are as good as before." : "The checks are worse than before.";
 }
 
+/** The first thing to say about a shift: what is ready, what waits, or that nothing needs anyone. */
+export function headlineText({ counts, decisions, failures }: Report): string {
+  const parts = [
+    counts.readyPrs > 0 && `${countAre(counts.readyPrs, "pull request")} ready for review.`,
+    decisions.length > 0 && `${countAre(decisions.length, "change")} waiting for your decision.`,
+  ].filter((part): part is string => part !== false);
+  if (parts.length > 0) return parts.join(" ");
+  return failures.length > 0 ? "Nothing is ready yet, and some changes were stopped." : "All clear. Nothing needs you this morning.";
+}
+
 /** What the crew found in one shift, in a sentence or two. */
 export function foundText({ counts, repos, waiting, failures }: Report): string {
   const { found, kept, dead, replaced } = counts;

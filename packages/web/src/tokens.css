@@ -4,14 +4,17 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Quiet and plain: a white canvas, near-black ink, a black pill for actions, and soft grey pills. Green, amber and red
- * appear only in small marks (a bar, a figure, a note), and their text shades read at 4.5:1 or better on white.
+ * A grey-blue canvas with white cards and near-black ink. Black marks what is chosen; amber marks what needs you and the
+ * one main action. Green and red say where things stand, and their text shades read at 4.5:1 or better on white.
  */
 @theme {
   --color-*: initial;
   --color-white: #ffffff;
   --color-paper: #ffffff;
   --color-sheet: #ffffff;
+  /* The dashboard's page, under the white cards. */
+  --color-canvas: #eef1f6;
+  --color-link: #1f4b99;
   --color-soft: #f4f4f6;
   --color-ink: #17171c;
   --color-muted: #6b6b76;
@@ -22,6 +25,13 @@
   --color-accent: #17171c;
   --color-accent-strong: #000000;
   --color-tint: #f4f4f6;
+
+  /* The dashboard's own colour: amber, for the one main action and what needs you. */
+  --color-brand: #f5b82e;
+  --color-brand-strong: #e9a813;
+  --color-brand-soft: #fdf3d8;
+  --color-brand-ink: #8a5a00;
+  --color-on-brand: #17171c;
 
   --color-success: #3fbf6f;
   --color-success-ink: #16803d;
@@ -35,6 +45,23 @@
 
   --color-added: #eaf7ef;
   --color-removed: #fdeeee;
+
+  /*
+   * The dashboard's type scale, one step for each job. Nothing else is used on its screens.
+   *   display 44 · title 28 · stat 38 · heading 19 · subhead 15 · lead 16 · body (base) 14 · small (sm) 13 · micro (xs) 12
+   */
+  --text-display: 44px;
+  --text-display--line-height: 1.04;
+  --text-title: 28px;
+  --text-title--line-height: 1.15;
+  --text-stat: 38px;
+  --text-stat--line-height: 1;
+  --text-heading: 19px;
+  --text-heading--line-height: 1.2;
+  --text-subhead: 15px;
+  --text-subhead--line-height: 1.3;
+  --text-lead: 16px;
+  --text-lead--line-height: 1.55;
 
   --font-sans: "Hanken Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
@@ -91,10 +118,11 @@
   line-height: 1;
 }
 
-/* The one kind of box: a soft grey fill, no border. Everything else is a plain section split by hairlines. */
+/* The one kind of box: a white card with a hairline border, on the grey-blue canvas. */
 @utility panel {
-  background: var(--color-soft);
-  border-radius: var(--radius-lg);
+  background: var(--color-sheet);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
 }
 
 /* Dark: the same roles, so every utility follows. Status text shades read at 4.5:1 or better on the dark canvas. */
@@ -111,6 +139,12 @@
   --color-accent: #ededf2;
   --color-accent-strong: #ffffff;
   --color-tint: #1f1f26;
+  --color-canvas: #0e0f13;
+  --color-brand: #f5b82e;
+  --color-brand-strong: #f8c652;
+  --color-brand-soft: #2a2112;
+  --color-brand-ink: #f5c262;
+  --color-on-brand: #17171c;
   --color-success: #3fbf6f;
   --color-success-ink: #5fd68b;
   --color-success-soft: #13261b;
@@ -127,6 +161,223 @@
 }
 
 /*
+ * The dashboard's own look, kept off the landing page: a grey-blue canvas, white cards with a blue-grey hairline, ink text.
+ * Amber (brand) means "your move" and nothing else. The fonts are Schibsted Grotesk and Spline Sans Mono.
+ */
+.app {
+  --font-sans: "Schibsted Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Schibsted Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Spline Sans Mono", ui-monospace, Menlo, monospace;
+  --color-canvas: #edf0f4;
+  --color-sheet: #ffffff;
+  --color-paper: #ffffff;
+  --color-soft: #e2e8ee;
+  --color-tint: #e2e8ee;
+  --color-ink: #131d2a;
+  --color-on-ink: #edf0f4;
+  --color-muted: #4a5867;
+  --color-line: #c9d3dd;
+  --color-line-strong: #c9d3dd;
+  --color-accent: #131d2a;
+  --color-link: #1f4b99;
+  --color-brand: #f7b92f;
+  --color-brand-strong: #ffcb57;
+  --color-brand-soft: #fff1cf;
+  --color-brand-ink: #1b1503;
+  --color-on-brand: #1b1503;
+  --color-success: #17603f;
+  --color-success-ink: #17603f;
+  --color-success-soft: #dcf0e6;
+  --color-warning: #f7b92f;
+  --color-warning-ink: #8a5a00;
+  --color-warning-soft: #fff1cf;
+  --color-critical: #a02914;
+  --color-critical-ink: #a02914;
+  --color-critical-soft: #fbe7e2;
+  --color-added: #dcf0e6;
+  --color-removed: #fbe7e2;
+  /* The small steps of the scale, in pixels so that they do not follow the landing page's root size. */
+  --text-base: 14px;
+  --text-base--line-height: 1.5;
+  --text-sm: 13px;
+  --text-sm--line-height: 1.45;
+  --text-xs: 12px;
+  --text-xs--line-height: 1.4;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.dark .app {
+  --color-canvas: #0d151f;
+  --color-sheet: #152130;
+  --color-paper: #152130;
+  --color-soft: #0a1119;
+  --color-tint: #0a1119;
+  --color-ink: #e9eef3;
+  --color-on-ink: #0d151f;
+  --color-muted: #a5b3c1;
+  --color-line: #2d3d4e;
+  --color-line-strong: #2d3d4e;
+  --color-accent: #e9eef3;
+  --color-link: #9dc4ff;
+  --color-brand: #f7b92f;
+  --color-brand-strong: #ffcb57;
+  --color-brand-soft: #352a0e;
+  --color-brand-ink: #f7b92f;
+  --color-on-brand: #1b1503;
+  --color-success: #86d9af;
+  --color-success-ink: #86d9af;
+  --color-success-soft: #123324;
+  --color-warning: #f7b92f;
+  --color-warning-ink: #f5c262;
+  --color-warning-soft: #352a0e;
+  --color-critical: #ffa08d;
+  --color-critical-ink: #ffa08d;
+  --color-critical-soft: #3b1d18;
+  --color-added: #123324;
+  --color-removed: #3b1d18;
+}
+
+/* The dashboard's plain elements. In the base layer and behind :where, so that any utility on them wins. */
+@layer base {
+  .app :is(h1, h2, h3) {
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+
+  .app h2 {
+    font-size: var(--text-heading);
+    font-weight: 700;
+  }
+
+  .app h3 {
+    font-size: var(--text-subhead);
+    font-weight: 700;
+  }
+
+  .app a {
+    color: var(--color-link);
+    font-weight: inherit;
+    text-decoration-color: currentColor;
+    text-underline-offset: 3px;
+  }
+
+  .app a:hover {
+    color: var(--color-ink);
+  }
+
+  .app :focus-visible {
+    outline: 3px solid var(--color-link);
+    outline-offset: 2px;
+  }
+}
+
+/* Words first, colour second: a small tag. */
+@utility tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+/* A white card with a hairline. */
+@utility card {
+  background: var(--color-sheet);
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+}
+
+/* A pressable button: outlined in ink, or amber when it is the one main action. */
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 6px;
+  border: 1.5px solid var(--color-ink);
+  background: transparent;
+  color: var(--color-ink);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  &:hover:not(:disabled) {
+    background: var(--color-soft);
+    color: var(--color-ink);
+  }
+  &:disabled {
+    background: var(--color-soft);
+    border-color: var(--color-line);
+    color: var(--color-muted);
+    cursor: not-allowed;
+  }
+}
+
+/* The one main action on a screen. */
+@utility btn-main {
+  background: var(--color-brand);
+  border-color: var(--color-brand);
+  color: var(--color-on-brand);
+  font-weight: 700;
+  &:hover:not(:disabled) {
+    background: var(--color-brand-strong);
+    border-color: var(--color-brand-strong);
+    color: var(--color-on-brand);
+  }
+}
+
+/* A text or number field: the height of a button, outlined in grey until it is used. */
+@utility field {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-muted);
+  border-radius: 6px;
+  background: var(--color-sheet);
+  color: var(--color-ink);
+  font-size: 14px;
+  &:hover,
+  &:focus {
+    border-color: var(--color-ink);
+  }
+}
+
+/* A choice that stays pressed: black when it is. */
+@utility pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 6px;
+  border: 1px solid var(--color-line);
+  background: var(--color-sheet);
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  &:hover {
+    border-color: var(--color-ink);
+  }
+  &[aria-pressed="true"],
+  &[aria-selected="true"] {
+    background: var(--color-ink);
+    border-color: var(--color-ink);
+    color: var(--color-canvas);
+  }
+}
+
+/*
  * Switching theme: the new page grows out of the toggle as a soft, blurred circle (View Transitions API). The toggle sets
  * --reveal-x and --reveal-y to its own centre. Browsers without the API simply switch.
  */
@@ -138,6 +389,13 @@
 
 ::view-transition-new(root) {
   animation: theme-reveal 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
 }
 
 @keyframes theme-reveal {
