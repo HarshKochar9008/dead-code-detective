@@ -22,6 +22,7 @@
     "web": "vite --config packages/web/vite.config.ts",
     "build": "vite build --config packages/web/vite.config.ts",
     "start": "node scripts/start.ts",
+    "dev": "node scripts/start.ts --dev",
     "voice": "uv run scripts/kitten-tts.py"
   },
   "devDependencies": {

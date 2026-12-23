@@ -4,11 +4,13 @@ import { join } from "node:path";
 import { parseEnv } from "node:util";
 
 // The crew, the API and the dashboard in one terminal. `npm start -- --fakes` runs them with fakes; other words go to the crew.
+// `npm run dev` (--dev) also runs the dashboard's dev server, and restarts the API by itself when its code changes.
 const root = join(import.meta.dirname, "..");
-const args = process.argv.slice(2);
+const dev = process.argv.includes("--dev");
+const args = process.argv.slice(2).filter((arg) => arg !== "--dev");
 const fakes = args.includes("--fakes");
 
-if (!existsSync(join(root, "packages/web/dist/index.html"))) {
+if (!dev && !existsSync(join(root, "packages/web/dist/index.html"))) {
   console.log("The dashboard is not built, so the API serves only its data. Build it once with: npm run build");
 }
 
@@ -34,8 +36,10 @@ function startVoice(): ChildProcess | undefined {
 }
 
 const children = [
-  run("API", process.execPath, [join(root, "packages/api/src/main.ts"), ...(fakes ? ["--fakes"] : [])]),
+  run("API", process.execPath, [...(dev ? ["--watch"] : []), join(root, "packages/api/src/main.ts"), ...(fakes ? ["--fakes"] : [])]),
   run("crew", process.execPath, [join(root, "packages/crew/src/main.ts"), ...args]),
+  // The dashboard with its changes shown at once, on http://127.0.0.1:5199. It is a part of dev only.
+  ...(dev ? [run("dashboard", process.execPath, [join(root, "node_modules/vite/bin/vite.js"), "--config", join(root, "packages/web/vite.config.ts"), "--port", "5199"])] : []),
 ];
 const voice = startVoice();
 
