@@ -10,6 +10,8 @@ real repositories, and opened real draft pull requests that Tirion wrote and the
 [dcd-demo-bakery#1](https://github.com/HarshKochar9008/dcd-demo-bakery/pull/1) and
 [#2](https://github.com/HarshKochar9008/dcd-demo-bakery/pull/2). Its Morning Report is a dashboard, a voice note and a Discord post.
 
+**Demo video:** [Watch Dead Code Detective at work](https://drive.google.com/file/d/1CRpp2mOGfo-61W7nB3PbuA_NHCb65A0B/view?usp=sharing)
+
 **Built with Tirion, runs on Omega.** [Tirion](#built-with), Sonar's coding agent, wrote the crew (its commits say "Built with
 Tirion"), and the Cleaner hands every removal to Tirion (`tirion --prompt`) at night. The six agents run on
 [Omega](https://github.com/future-agi/omega) (`@future-agi/omega-core` and `@future-agi/omega-memory` 1.4.1): each finding is an
@@ -19,11 +21,11 @@ killed mid-step picks up at that step and never repeats finished work (`npm run 
 **SonarQube Cloud:** [HarshKochar9008_dead-code-detective](https://sonarcloud.io/project/overview?id=HarshKochar9008_dead-code-detective),
 quality gate passing on `main`.
 
-## What it will do
+## What it does
 
-An overnight crew of six agents will look for dead code in a JavaScript or TypeScript repository, gather evidence that it
-is dead, remove it in small tested patches and open draft pull requests. It will never merge one. It is meant to survive
-being killed mid-job, and to leave one report to read in the morning.
+Six agents look for dead code in a JavaScript or TypeScript repository, gather evidence that it is dead, remove it in
+small tested patches and open draft pull requests. The crew never merges one. It survives being killed mid-job and leaves
+one report to read in the morning.
 
 The design is in [docs/design.md](docs/design.md) and the build plan is in [docs/plan.md](docs/plan.md). The screens in
 `docs/mockups` are mockups and contain sample data, not results.
