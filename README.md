@@ -4,10 +4,14 @@
 
 ![How Dead Code Detective works](docs/architecture.png)
 
-**Status: under construction.** The crew survives being killed at any step, and its real parts are built: the analysis,
-the two agents with a model, Tirion, GitHub and SonarQube. They have only been tested together on a small local
-repository, with stand-ins for GitHub, SonarQube, the model and Tirion. **Nothing has run against a real repository with a
-real model yet.** The morning report, the API and the dashboard are built.
+**Status: working, and run on real repositories with a real model.** The crew survives being killed at any step (see the
+pull-the-plug test below). It has run unattended for 7 hours (shift `2026-12-18T19-59-37-142Z-13`, log in `runs/`), surveyed
+real repositories, and opened real draft pull requests that Tirion wrote and the repository's own checks passed, for example
+[dcd-demo-bakery#1](https://github.com/HarshKochar9008/dcd-demo-bakery/pull/1) and
+[#2](https://github.com/HarshKochar9008/dcd-demo-bakery/pull/2). Its Morning Report is a dashboard, a voice note and a Discord post.
+
+**SonarQube Cloud:** [HarshKochar9008_dead-code-detective](https://sonarcloud.io/project/overview?id=HarshKochar9008_dead-code-detective),
+quality gate passing on `main`.
 
 ## What it will do
 
