@@ -88,6 +88,7 @@ To run the crew, the API and the dashboard in one terminal, build the dashboard 
 npm run build
 npm start                  # the crew, and the API with the dashboard on http://127.0.0.1:4310
 npm start -- --fakes       # the same with fakes
+npm run dev                # the same, with the dashboard on http://127.0.0.1:5199, and the API restarting when its code changes
 ```
 
 Ctrl+C reaches both. If the crew ends, the API stays, so the dashboard can say that the crew is down and how to start it.
@@ -101,9 +102,12 @@ the file stays as it was.
 
 ### Hear your morning report
 
-The Morning Report in the dashboard has a **Listen to the report** button. It reads the report aloud with your browser's
-own voice, one sentence at a time, the bad news first: what was stopped for safety, how long the crew was idle, how much of
-the budget it used, then what was kept and what waits for you. Nothing is installed or sent anywhere, and it needs no key.
+The Morning Report in the dashboard has a **Listen to the report** button. It reads the report aloud, the bad news first:
+what was stopped for safety, how long the crew was idle, how much of the budget it used, then what was kept and what waits
+for you. With `VOICE_URL` set (below) it plays the speech service's reading; otherwise, or if that service fails, it uses
+your browser's own voice, which needs nothing installed and no key. With the KittenTTS settings below, `npm start` starts
+the local voice too, so there is nothing else to run. The API keeps each shift's reading in memory, so playing it again is
+at once; a new reading is made only when the report's words or the voice settings change.
 
 The words come from the same stored counts as `report.md`, through a fixed text, not a model, so the voice can say nothing
 that the written report does not. To keep the note as a file, for a chat or an email, set `VOICE_URL` in `.env` to any
@@ -116,7 +120,8 @@ npm run crew -- --voice-report <shift>   # writes runs/<shift>/report-voice.wav 
 | Service | `VOICE_URL` | `VOICE_MODEL` and `VOICE_NAME` |
 |---|---|---|
 | OpenAI, with `VOICE_API_KEY` | `https://api.openai.com/v1` | `tts-1` and `alloy` |
-| A free local server, such as Kokoro or KittenTTS | its address, such as `http://127.0.0.1:8880/v1` | what that server offers |
+| KittenTTS on this machine's CPU: `npm run voice` (needs [uv](https://docs.astral.sh/uv/)) | `http://127.0.0.1:4311/v1` | `kitten-tts-mini-0.8` and `Jasper` (or Bella, Luna, Bruno, Rosie, Hugo, Kiki, Leo) |
+| A free local server, such as Kokoro | its address, such as `http://127.0.0.1:8880/v1` | what that server offers |
 
 To post the report to a Discord channel, make a webhook for it (Server Settings, Integrations, Webhooks, New Webhook),
 put its address in `DISCORD_WEBHOOK_URL` in `.env`, and run:
@@ -183,8 +188,8 @@ With reduced motion only the sound plays, or the front door opens at once. The s
 file, which is why its content security policy allows `media-src 'self'`.
 
 The first visit in a browser tab opens on a front door that fits one screen: the name, one sentence, and the night owl, a
-robot owl in 3D (three.js, loaded only there) reading a book above a game of noughts and crosses. A win or a draw unlocks
-"Enter the Command Centre"; "Skip to the dashboard" always works. Then there are three screens:
+3D owl whose eyes follow the pointer, above a game of noughts and crosses you can play for fun. "Enter the Command Centre"
+goes straight in. Then there are three screens:
 
 - **Command Centre** (`/`): the crew's state and the step that runs, a panel that starts a shift for the repositories and
   hours you choose (or stops one after the current step), the number of changes that wait for you beside a bar of the
@@ -272,3 +277,5 @@ is not enabled for the organization"), so for now the crew runs without it.
 ## Licence
 
 [Apache-2.0](LICENSE)
+
+The owl on the front page is the 3D owl from Microsoft's [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), under the MIT licence.
