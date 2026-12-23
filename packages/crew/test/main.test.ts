@@ -231,6 +231,71 @@ describe("npm run crew with --approve or --reject", () => {
   });
 });
 
+describe("npm run crew with --voice-report", () => {
+  let records: Records;
+  let said: string[];
+
+  beforeEach(() => {
+    records = new Records();
+    said = [];
+    for (const stream of ["log", "error"] as const) {
+      vi.spyOn(console, stream).mockImplementation((line: unknown) => {
+        said.push(String(line));
+      });
+    }
+    vi.stubGlobal("fetch", (url: string) =>
+      Promise.resolve(url.includes("discord") ? new Response("{}") : new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "audio/wav" } })),
+    );
+  });
+
+  afterEach(() => {
+    records.close();
+    vi.unstubAllGlobals();
+  });
+
+  async function voice(env: NodeJS.ProcessEnv, ...args: string[]): Promise<number> {
+    symlinkSync(records.dir, join(dir, "data"));
+    const code = await main(args, env, dir);
+    rmSync(join(dir, "data"));
+    return code;
+  }
+
+  it("saves the report as a voice note beside it, and says where", async () => {
+    expect(await voice({ VOICE_URL: "http://127.0.0.1:3900/v1" }, "--voice-report", records.shiftId)).toBe(0);
+    const file = join(dir, "runs", records.shiftId, "report-voice.wav");
+    expect(existsSync(file)).toBe(true);
+    expect(said.join("\n")).toContain(file);
+  });
+
+  it("says how to turn the voice on when it is off, and saves nothing", async () => {
+    expect(await voice({}, "--voice-report", records.shiftId)).toBe(1);
+    expect(said.join("\n")).toContain("VOICE_URL");
+    expect(existsSync(join(dir, "runs"))).toBe(false);
+  });
+
+  it("with --discord-report posts the report to Discord, and says so", async () => {
+    const hook = "https://discord.com/api/webhooks/1/secret";
+    expect(await voice({ DISCORD_WEBHOOK_URL: hook }, "--discord-report", records.shiftId)).toBe(0);
+    expect(said.join("\n")).toContain("posted to Discord, with report.md.");
+    expect(said.join("\n")).not.toContain("secret");
+  });
+
+  it("with --discord-report says how to turn Discord on when it is off", async () => {
+    expect(await voice({}, "--discord-report", records.shiftId)).toBe(1);
+    expect(said.join("\n")).toContain("DISCORD_WEBHOOK_URL");
+  });
+
+  it.each([["--start"], ["--voice-report", "x"]])("with --discord-report is not mixed with %s", async (...other) => {
+    expect(await main(["--discord-report", records.shiftId, ...other], {}, dir)).toBe(1);
+    expect(said.join("\n")).toContain("--discord-report on its own");
+  });
+
+  it("is not mixed with other commands", async () => {
+    expect(await main(["--voice-report", records.shiftId, "--start"], {}, dir)).toBe(1);
+    expect(said.join("\n")).toContain("--voice-report");
+  });
+});
+
 describe("npm run demo:pull-plug", () => {
   const pull = (...args: string[]) => spawnSync(process.execPath, [plugFile, ...args], { cwd: dir, encoding: "utf8" });
 

@@ -99,6 +99,34 @@ and why, what failed and what waits. Every number in it counts stored rows or ev
 ends and each time it starts, and again when a decision or a pull request changes after the shift. While the crew is down
 the file stays as it was.
 
+### Hear your morning report
+
+The Morning Report in the dashboard has a **Listen to the report** button. It reads the report aloud with your browser's
+own voice, one sentence at a time, the bad news first: what was stopped for safety, how long the crew was idle, how much of
+the budget it used, then what was kept and what waits for you. Nothing is installed or sent anywhere, and it needs no key.
+
+The words come from the same stored counts as `report.md`, through a fixed text, not a model, so the voice can say nothing
+that the written report does not. To keep the note as a file, for a chat or an email, set `VOICE_URL` in `.env` to any
+OpenAI-compatible speech service and run:
+
+```sh
+npm run crew -- --voice-report <shift>   # writes runs/<shift>/report-voice.wav and report-voice.txt
+```
+
+| Service | `VOICE_URL` | `VOICE_MODEL` and `VOICE_NAME` |
+|---|---|---|
+| OpenAI, with `VOICE_API_KEY` | `https://api.openai.com/v1` | `tts-1` and `alloy` |
+| A free local server, such as Kokoro or KittenTTS | its address, such as `http://127.0.0.1:8880/v1` | what that server offers |
+
+To post the report to a Discord channel, make a webhook for it (Server Settings, Integrations, Webhooks, New Webhook),
+put its address in `DISCORD_WEBHOOK_URL` in `.env`, and run:
+
+```sh
+npm run crew -- --discord-report <shift>   # posts the summary, report.md and, if there is one, report-voice.wav
+```
+
+The message is the same words the voice says, and it pings nobody. Make the voice note first to have it play in the channel.
+
 ### Approving a change
 
 A change of medium or low confidence waits until you decide. The report gives the command for each:

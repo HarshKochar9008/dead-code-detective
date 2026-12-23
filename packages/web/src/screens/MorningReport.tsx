@@ -18,6 +18,7 @@ import { type ReactNode, useCallback } from "react";
 import { api } from "../api.ts";
 import { useResource } from "../live.tsx";
 import { findingHref } from "../route.ts";
+import { Listen } from "./Listen.tsx";
 import {
   ActionLink,
   Badge,
@@ -283,6 +284,7 @@ function Summary({ report }: Readonly<{ report: Report }>) {
         {headline(report)}
       </h1>
       <p className="mt-3 max-w-3xl text-muted">{storyText(report)}</p>
+      <Listen report={report} />
       <p className="mt-4 flex flex-wrap items-center gap-2 text-sm">
         <span className="text-muted">Repositories</span>
         {repos.map(({ repo }) => (

@@ -12,6 +12,8 @@ import { realDeps } from "./real-crew.ts";
 import { type Setup, checkSetup, readSetup } from "./setup.ts";
 import { runCrew } from "./shift.ts";
 import { realDelay } from "./time.ts";
+import { readDiscord, sendToDiscord } from "./discord.ts";
+import { makeVoiceNote, readVoice } from "./voice-note.ts";
 import { messageOf } from "./workflows/steps.ts";
 
 const FORCED_EXIT = 130;
@@ -29,6 +31,10 @@ interface Args {
   mode: "real" | "fakes" | "check";
   /** Only store this, and run no crew. */
   decide: { key: string; decision: Decision } | undefined;
+  /** Only read this shift's report aloud into a file, and run no crew. */
+  voiceReport: string | undefined;
+  /** Only post this shift's report to Discord, and run no crew. */
+  discordReport: string | undefined;
   stepMs: number;
   start: boolean;
   hours: number | undefined;
@@ -77,13 +83,23 @@ function readArgs(args: string[]): Args {
       hours: { type: "string" },
       approve: { type: "string" },
       reject: { type: "string" },
+      "voice-report": { type: "string" },
+      "discord-report": { type: "string" },
     },
   });
+  const voiceReport = values["voice-report"];
+  const discordReport = values["discord-report"];
+  const given = [values.check, values.start, values.approve !== undefined, values.reject !== undefined, voiceReport !== undefined, discordReport !== undefined];
+  if ((voiceReport !== undefined || discordReport !== undefined) && given.filter(Boolean).length > 1) {
+    throw new Error("Use --voice-report or --discord-report on its own, or with --fakes");
+  }
   const stepMs = Number(values["step-ms"]);
   if (!Number.isFinite(stepMs) || stepMs < 0) throw new Error("--step-ms must be a number of milliseconds");
   return {
     mode: modeOf(values),
     decide: readDecision(values),
+    voiceReport,
+    discordReport,
     stepMs,
     start: values.start,
     hours: readHours(values.hours, values.start),
@@ -196,10 +212,43 @@ function runDecision(dataDir: string, { key, decision }: NonNullable<Args["decid
   }
 }
 
+/** Opens the stored data for work on one shift's report, beside a running crew. */
+async function withReport(root: string, fakes: boolean, work: (store: Store, runsDir: string) => Promise<string>): Promise<number> {
+  const dataDir = join(root, fakes ? "data-fakes" : "data");
+  if (!existsSync(join(dataDir, "app.sqlite"))) throw new Error(`There is no data in ${dataDir}, so there is no report`);
+  const store = openStore(dataDir);
+  try {
+    console.log(await work(store, join(root, fakes ? "runs-fakes" : "runs")));
+    return 0;
+  } finally {
+    store.close();
+  }
+}
+
+/** Saves a shift's morning report as a voice note. Writes only the note's two files. */
+function runVoiceReport(root: string, env: NodeJS.ProcessEnv, shiftId: string, fakes: boolean): Promise<number> {
+  const voice = readVoice(env);
+  return withReport(root, fakes, async (store, runsDir) => {
+    const file = await makeVoiceNote({ store, runsDir, shiftId, config: readConfig(env), voice });
+    return `The morning report is read aloud in ${file}, and its words are beside it.`;
+  });
+}
+
+/** Posts a shift's morning report to Discord. Writes nothing. */
+function runDiscordReport(root: string, env: NodeJS.ProcessEnv, shiftId: string, fakes: boolean): Promise<number> {
+  const webhook = readDiscord(env);
+  return withReport(root, fakes, async (store, runsDir) => {
+    const files = await sendToDiscord({ store, runsDir, shiftId, config: readConfig(env), webhook });
+    return `The morning report is posted to Discord, with ${files.join(" and ")}.`;
+  });
+}
+
 /** Runs the crew until it is told to stop, and gives the exit code. Its folders are made inside `root`. */
 export async function main(args: string[], env: NodeJS.ProcessEnv = process.env, root = process.cwd()): Promise<number> {
   try {
     const given = readArgs(args);
+    if (given.voiceReport !== undefined) return await runVoiceReport(root, env, given.voiceReport, given.mode === "fakes");
+    if (given.discordReport !== undefined) return await runDiscordReport(root, env, given.discordReport, given.mode === "fakes");
     if (given.decide) return runDecision(join(root, given.mode === "fakes" ? "data-fakes" : "data"), given.decide);
     if (given.mode === "check") return await runCheck(root, env);
     if (given.mode === "fakes") await runFakes(root, readConfig(env), given.stepMs);
