@@ -10,6 +10,8 @@ import {
   RepoList,
   Report,
   SetupCheck,
+  Settings,
+  type SettingsRequest,
   type StartRequest,
   Status,
 } from "@dcd/contracts/browser";
@@ -64,6 +66,8 @@ export const api = {
   decide: (unitKey: string, decision: Decision) => post(Accepted, `/api/units/${segment(unitKey)}/decision`, { decision }),
   setup: () => call(SetupCheck, "/api/setup"),
   integrations: () => call(Integrations, "/api/integrations"),
+  settings: () => call(Settings, "/api/settings"),
+  saveSettings: (request: Partial<SettingsRequest>) => post(Accepted, "/api/settings", request),
   voiceNote: (shiftId: string) => post(Accepted, `/api/shifts/${segment(shiftId)}/voice-note`, {}),
   /** The report read aloud by the speech service in .env, for an <audio> to play. */
   voiceUrl: (shiftId: string, line: number) => `/api/shifts/${segment(shiftId)}/voice?line=${line}`,

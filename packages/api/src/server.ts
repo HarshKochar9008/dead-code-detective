@@ -6,6 +6,7 @@ import { type FastifyError, type FastifyInstance, type FastifyReply, fastify } f
 import { HttpError } from "./http-error.ts";
 import { addRoutes } from "./routes.ts";
 import { addSecurityHeaders, guard } from "./security.ts";
+import { type SettingsOptions, addSettingsRoutes } from "./settings.ts";
 import { serveWeb } from "./web.ts";
 
 const LOOPBACK = "127.0.0.1";
@@ -45,6 +46,8 @@ export interface ApiOptions {
   /** The longest silence of an event stream. */
   heartbeatMs?: number;
   services?: ApiServices;
+  /** Where the dashboard may save the model, its key and the GitHub token. Without it, saving answers 503. */
+  settings?: SettingsOptions;
 }
 
 function sendError(reply: FastifyReply, error: FastifyError | HttpError, log: (line: string) => void): void {
@@ -81,6 +84,7 @@ export function createApi(options: ApiOptions): FastifyInstance {
     void reply.code(404).send({ error: `There is no ${method} ${url}` });
   });
   addRoutes(app, { ...options, now, clean, closing: closing.signal });
+  addSettingsRoutes(app, options.settings);
   serveWeb(app, webDir);
   return app;
 }

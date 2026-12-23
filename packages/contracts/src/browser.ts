@@ -4,5 +4,6 @@ export * from "./compare.ts";
 export * from "./report.ts";
 export * from "./rows.ts";
 export * from "./schemas.ts";
+export * from "./settings.ts";
 export * from "./voice.ts";
 export * from "./words.ts";

@@ -88,7 +88,9 @@ async function serve(fakes: boolean, env: NodeJS.ProcessEnv, root: string): Prom
   try {
     const repos = fakes ? () => FAKE_REPOS.map((repo) => ({ repo })) : () => readRepos(join(root, "repos.json"));
     const services = realServices(store, config, env, root, fakes);
-    const app = await startApi({ store, config, repos, port, fakes, webDir: WEB_DIR, services });
+    // With fakes nothing is saved: the real .env stays as it is.
+    const settings = fakes ? undefined : { envFile: join(root, ".env"), exampleFile: join(root, ".env.example"), env };
+    const app = await startApi({ store, config, repos, port, fakes, webDir: WEB_DIR, services, ...(settings && { settings }) });
     console.log(`The API${fakes ? ", with the data of the fakes," : ""} is at http://127.0.0.1:${port}. Ctrl+C stops it.`);
     await stopSignal();
     await app.close();

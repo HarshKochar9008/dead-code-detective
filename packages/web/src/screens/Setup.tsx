@@ -1,6 +1,7 @@
 import { type SetupCheck, count } from "@dcd/contracts/browser";
 import { useCallback, useEffect, useState } from "react";
 import { api, errorText } from "../api.ts";
+import { KeysSetup } from "../settings-form.tsx";
 import { SharingSetup } from "../sharing.tsx";
 import { Button, Code, Icon, Notice, clockOf, shortRepo } from "../ui.tsx";
 
@@ -174,6 +175,7 @@ export function SetupScreen() {
         </p>
       )}
       {problems.length > 0 && <Problems lines={problems} />}
+      <KeysSetup onSaved={run} />
       <div className="grid items-start gap-8 lg:grid-cols-2">
         {check && <System lines={system} />}
         <SharingSetup />
